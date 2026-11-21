@@ -1,0 +1,17 @@
+node_modules
+dist
+dist-ssr
+.wrangler
+.dev.vars
+coverage
+playwright-report
+test-results
+blob-report
+*.local
+.DS_Store
+.env
+.env.*
+!.env.example
+.vite
+*.tsbuildinfo
+.pnpm-store
