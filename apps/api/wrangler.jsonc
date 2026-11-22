@@ -1,0 +1,16 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "renote-api-staging",
+  "account_id": "864d2596d40424fa55b25c331c43c352",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-11-21",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": { "APP_ORIGIN": "https://renote-api-staging.shadidhaque2014.workers.dev", "RESEND_FROM": "Renote <onboarding@resend.dev>", "ENVIRONMENT": "staging" },
+  "d1_databases": [{ "binding": "DB", "database_name": "renote-staging", "database_id": "f4275bcd-c690-405e-aa5d-913388647947", "migrations_dir": "../../packages/db/migrations" }],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "renote-staging-files" }, { "binding": "BACKUPS", "bucket_name": "renote-staging-backups" }],
+  "durable_objects": { "bindings": [{ "name": "CONTROL", "class_name": "Control" }, { "name": "DOCUMENTS", "class_name": "Document" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Control", "Document"] }],
+  "queues": { "producers": [{ "binding": "JOBS", "queue": "renote-staging-jobs" }], "consumers": [{ "queue": "renote-staging-jobs", "max_batch_size": 10, "max_retries": 5, "dead_letter_queue": "renote-staging-dlq" }] },
+  "triggers": { "crons": ["* * * * *"] },
+  "observability": { "enabled": true }
+}

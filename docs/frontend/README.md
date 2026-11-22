@@ -42,6 +42,10 @@ Run these from the repository root:
 
 The default mock scenario is a populated personal workspace. Development builds expose `window.__RENOTE_MOCKS__.reset(scenario)` for `owner`, `editor`, `viewer`, `outsider`, `unverified`, `empty`, `populated`, `provisioning-pending`, and `provisioning-failed`.
 
+## Email
+
+Signup verification and the sign-in notice are sent by the local Worker through Resend. Put `RESEND_API_KEY` in the root `.env` (not committed). The sender is `Renote <noreply@nomelo.io>` unless `RESEND_FROM` overrides it. `nomelo.io` is verified in Resend, so messages can go to any recipient. Leave `VITE_USE_MOCKS` unset or `false`; mocks skip real delivery. Restart `pnpm dev` after changing the key.
+
 ## Current limits
 
 Authentication, page metadata, navigation, and trash use the development mock until T06, T07, and T09 are available. The editor, sharing dialog, uploads, databases, and search are later frontend tasks and are not represented as finished here.

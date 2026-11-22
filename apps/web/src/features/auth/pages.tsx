@@ -107,6 +107,7 @@ export function LoginPage() {
         setMessage(result.status === 403 ? "Verify your email before opening your workspace." : "Email or password is incorrect.");
         return;
       }
+      if (result.message) setMessage(result.message);
       await session.refresh();
       navigate(consumeReturnTo("/app"));
     } catch {
@@ -156,15 +157,23 @@ export function VerifyEmailPage() {
 
   useEffect(() => {
     if (!token) return;
-    if (mocksEnabled) {
-      const result = mockAuth.consumeVerification(token);
-      // The token store is an external system; reflecting it is the effect's job.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setStatus(result === "verified" ? "verified" : "invalid");
-    }
+    let cancelled = false;
+    const consume = mocksEnabled
+      ? Promise.resolve(mockAuth.consumeVerification(token))
+      : fetch("/api/v1/auth/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token }),
+        }).then((response) => (response.ok ? "verified" : "invalid"));
+    void consume.then((result) => {
+      if (!cancelled) setStatus(result === "verified" ? "verified" : "invalid");
+    });
     const next = new URLSearchParams(params);
     next.delete("token");
     setParams(next, { replace: true });
+    return () => {
+      cancelled = true;
+    };
   }, [params, setParams, token]);
 
   return (

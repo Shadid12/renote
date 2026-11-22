@@ -9,6 +9,10 @@
   "scripts": {
     "dev": "pnpm --filter @renote/web dev",
     "dev:web": "pnpm --filter @renote/web dev",
+    "dev:api": "pnpm --filter @renote/api dev",
+    "build:api": "pnpm --filter @renote/api build",
+    "test:backend": "pnpm --filter @renote/api build && pnpm --filter @renote/api test",
+    "db:migrate": "pnpm --filter @renote/api db:migrate",
     "build": "pnpm --filter @renote/web build",
     "preview": "pnpm --filter @renote/web preview",
     "typecheck": "pnpm -r --if-present typecheck",

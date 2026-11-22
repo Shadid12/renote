@@ -34,8 +34,26 @@ type SignUpInput = {
   password: z.infer<typeof passwordSchema>;
 };
 
+async function sendAuthEmail(path: string, body: unknown): Promise<AuthResult> {
+  const response = await fetch(path, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const payload = (await response.json().catch(() => null)) as {
+    data?: { message?: string };
+    error?: { message?: string };
+  } | null;
+  if (!response.ok) {
+    return { ok: false, status: response.status, message: payload?.error?.message ?? "The request failed." };
+  }
+  return { ok: true, status: response.status, message: payload?.data?.message };
+}
+
 export const authClient = {
   async signUp(input: SignUpInput): Promise<AuthResult> {
+    if (!mocksEnabled) return sendAuthEmail("/api/v1/auth/signup", input);
     if (mocksEnabled) return mockAuth.signUp(input);
     const { error } = await realAuth.signUp.email({
       name: input.displayName,
@@ -45,6 +63,7 @@ export const authClient = {
     return fromError(error);
   },
   async signIn(input: { email: string; password: string }): Promise<AuthResult> {
+    if (!mocksEnabled) return sendAuthEmail("/api/v1/auth/sign-in", input);
     if (mocksEnabled) return mockAuth.signIn(input);
     const { error } = await realAuth.signIn.email({
       email: input.email,
@@ -64,11 +83,7 @@ export const authClient = {
   },
   async sendVerificationEmail(email: string): Promise<AuthResult> {
     if (mocksEnabled) return mockAuth.sendVerification(email);
-    const { error } = await realAuth.sendVerificationEmail({
-      email,
-      callbackURL: "/verify-email",
-    });
-    return fromError(error);
+    return sendAuthEmail("/api/v1/auth/send-verification", { email });
   },
   async requestPasswordReset(email: string): Promise<AuthResult> {
     if (mocksEnabled) return mockAuth.requestReset(email);

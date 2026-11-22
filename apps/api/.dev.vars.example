@@ -1,0 +1,6 @@
+BETTER_AUTH_SECRET=replace-with-at-least-32-random-characters
+PAYLOAD_KEY=replace-with-base64-32-byte-aes-key
+INTERNAL_SECRET=replace-with-at-least-32-random-characters
+ADMIN_SECRET=replace-with-at-least-32-random-characters
+RESEND_API_KEY=
+RESEND_WEBHOOK_SECRET=
