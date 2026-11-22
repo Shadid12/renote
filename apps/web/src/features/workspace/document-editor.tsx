@@ -3,141 +3,282 @@ import Highlight from "@tiptap/extension-highlight";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
 import TextAlign from "@tiptap/extension-text-align";
-import { TextStyle } from "@tiptap/extension-text-style";
+import { FontFamily, FontSize, TextStyle } from "@tiptap/extension-text-style";
 import Underline from "@tiptap/extension-underline";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import {
-  AlignCenter,
-  AlignJustify,
-  AlignLeft,
-  AlignRight,
+  documentContentSchema,
+  documentSnapshotSchema,
+  type DocumentSnapshot,
+} from "@renote/contracts";
+import { useQuery } from "@tanstack/react-query";
+import { ErrorState, Skeleton } from "@renote/ui";
+import {
   Bold,
-  Heading1,
-  Heading2,
-  Heading3,
+  Code2,
+  Download,
   Highlighter,
   Italic,
   Link as LinkIcon,
   List,
   ListOrdered,
-  Pilcrow,
+  Minus,
+  Plus,
+  Quote,
   Redo2,
   Strikethrough,
   Underline as UnderlineIcon,
   Undo2,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { fetchDocument } from "./api";
+import { useDocumentSave } from "./use-document-save";
 
-const STORAGE_PREFIX = "renote:document:";
-
-function storageKey(pageId: string) {
-  return `${STORAGE_PREFIX}${pageId}`;
-}
-
-function loadDocument(pageId: string): Record<string, unknown> | undefined {
+function recoverDocument(pageId: string, snapshot: DocumentSnapshot, editable: boolean) {
+  if (!editable) return { document: snapshot.document, migrated: false, staleDraft: false };
   try {
-    const raw = localStorage.getItem(storageKey(pageId));
-    if (!raw) return undefined;
-    const parsed = JSON.parse(raw) as unknown;
-    if (parsed && typeof parsed === "object" && (parsed as { type?: string }).type === "doc") {
-      return parsed as Record<string, unknown>;
+    const raw = localStorage.getItem(`renote:document:${pageId}:draft`);
+    if (raw) {
+      const draft = documentSnapshotSchema.parse(JSON.parse(raw));
+      if (draft.generation === snapshot.generation && draft.sequence === snapshot.sequence) {
+        return { document: draft.document, migrated: true, staleDraft: false };
+      }
+      return { document: snapshot.document, migrated: false, staleDraft: true };
+    }
+    const legacy = localStorage.getItem(`renote:document:${pageId}`);
+    if (legacy && snapshot.sequence === 0) {
+      return {
+        document: documentContentSchema.parse(JSON.parse(legacy)),
+        migrated: true,
+        staleDraft: false,
+      };
     }
   } catch {
-    // A corrupt local copy just falls back to a blank page.
+    // Never allow a corrupt recovery copy to block loading the database document.
   }
-  return undefined;
+  return { document: snapshot.document, migrated: false, staleDraft: false };
 }
 
 interface DocumentEditorProps {
   pageId: string;
   title: string;
   editable: boolean;
+  onTitleChange: (title: string) => void;
+  onTitleBlur: () => void;
+  titleStatus: string;
+  actions: ReactNode;
+  collection?: boolean;
 }
 
-/**
- * Word-style document surface, modeled on the paginated DOCX editor shown on
- * tiptap.dev: a formatting ribbon, a paper page, and a header/footer with a
- * live page count. Built on the open-source Tiptap editor.
- */
-export function DocumentEditor({ pageId, title, editable }: DocumentEditorProps) {
+/** Open-source Tiptap editor with a minimal ribbon and document surface. */
+export function DocumentEditor(props: DocumentEditorProps) {
+  const query = useQuery({
+    queryKey: ["document", props.pageId],
+    queryFn: ({ signal }) => fetchDocument(props.pageId, signal),
+    enabled: !props.collection,
+    refetchOnWindowFocus: false,
+    gcTime: 0,
+  });
+  if (!props.collection && query.isPending)
+    return (
+      <div className="p-6">
+        <Skeleton className="h-10 w-full" />
+      </div>
+    );
+  if (!props.collection && (query.isError || !query.data))
+    return (
+      <div className="p-6">
+        <ErrorState
+          message="The document could not be loaded. Your content has not been changed."
+          onRetry={() => void query.refetch()}
+        />
+      </div>
+    );
+  return (
+    <LoadedDocumentEditor key={props.pageId} {...props} initial={query.data ?? EMPTY_SNAPSHOT} />
+  );
+}
+
+const EMPTY_SNAPSHOT: DocumentSnapshot = {
+  document: { type: "doc", content: [{ type: "paragraph" }] },
+  generation: 0,
+  sequence: 0,
+};
+
+function LoadedDocumentEditor({
+  pageId,
+  title,
+  editable,
+  onTitleChange,
+  onTitleBlur,
+  titleStatus,
+  actions,
+  collection = false,
+  initial,
+}: DocumentEditorProps & { initial: DocumentSnapshot }) {
+  const [baseSnapshot] = useState(initial);
+  const [zoom, setZoom] = useState(100);
+  const [recovery] = useState(() => recoverDocument(pageId, baseSnapshot, editable && !collection));
   const editor = useEditor(
     {
       extensions: [
-        StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
+        StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: false, underline: false }),
         Underline,
         TextStyle,
+        FontFamily,
+        FontSize,
         Color,
         Highlight.configure({ multicolor: false }),
-        Link.configure({ openOnClick: false, autolink: true }),
+        Link.configure({ openOnClick: false, autolink: true, protocols: ["mailto"] }),
         TextAlign.configure({ types: ["heading", "paragraph"] }),
         Placeholder.configure({ placeholder: "Start writing…" }),
       ],
-      content: loadDocument(pageId) ?? { type: "doc", content: [{ type: "paragraph" }] },
-      editable,
-      editorProps: { attributes: { class: "docx-prose", spellcheck: "true" } },
+      content: recovery.document,
+      editable: editable && !collection,
+      editorProps: {
+        attributes: {
+          class: "docx-prose",
+          spellcheck: "true",
+          role: "textbox",
+          "aria-label": "Document content",
+          "aria-multiline": "true",
+        },
+      },
     },
     [pageId],
   );
 
-  useEffect(() => {
-    if (!editor) return;
-    const persist = () => localStorage.setItem(storageKey(pageId), JSON.stringify(editor.getJSON()));
-    editor.on("update", persist);
-    return () => {
-      editor.off("update", persist);
-    };
-  }, [editor, pageId]);
+  const save = useDocumentSave(
+    editor,
+    pageId,
+    baseSnapshot,
+    editable && !collection,
+    recovery.migrated,
+  );
 
   useEffect(() => {
-    editor?.setEditable(editable);
-  }, [editor, editable]);
-
-  const pages = usePageCount(editor);
+    editor?.setEditable(editable && !collection);
+  }, [editor, editable, collection]);
 
   return (
     <div className="docx-editor">
-      <Toolbar editor={editor} editable={editable} />
+      <Toolbar
+        editor={editor}
+        editable={editable && !collection}
+        zoom={zoom}
+        onZoomChange={setZoom}
+        title={title}
+        actions={actions}
+        collection={collection}
+        saveStatus={
+          collection
+            ? ""
+            : !editable
+              ? "Read only"
+              : {
+                  saved: "Saved",
+                  unsaved: "Unsaved changes",
+                  saving: "Saving…",
+                  error: "Not saved",
+                  conflict: "Save conflict",
+                }[save.status]
+        }
+      />
+      {save.status === "error" ? (
+        <p className="docx-save-error" role="alert">
+          Your changes could not be saved to the database. Keep this page open.{" "}
+          <button type="button" className="underline" onClick={save.retry}>
+            Retry save
+          </button>
+        </p>
+      ) : null}
+      {save.status === "conflict" ? (
+        <p className="docx-save-error" role="alert">
+          This document changed in another tab or device. Your draft is preserved in this browser
+          when storage is available. Download your copy before reloading to review the latest
+          version.
+        </p>
+      ) : null}
+      {recovery.staleDraft ? (
+        <p className="docx-save-error" role="alert">
+          An older unsaved browser draft was found. The database version is shown to avoid
+          overwriting newer changes.{" "}
+          <button
+            type="button"
+            className="underline"
+            onClick={() => {
+              const raw = localStorage.getItem(`renote:document:${pageId}:draft`);
+              if (!raw) return;
+              const url = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
+              const anchor = document.createElement("a");
+              anchor.href = url;
+              anchor.download = "renote-recovery-draft.json";
+              anchor.click();
+              URL.revokeObjectURL(url);
+            }}
+          >
+            Download recovery draft
+          </button>
+        </p>
+      ) : null}
       <div className="docx-stage">
-        <article className="docx-page">
+        <article className="docx-page" style={{ zoom: zoom / 100 }}>
           <header className="docx-header">
-            <span>{title || "Untitled"}</span>
-            <span>Renote</span>
-          </header>
-          <EditorContent editor={editor} className="docx-body" />
-          <footer className="docx-footer">
-            <span>Confidential</span>
-            <span>
-              Page 1 of {pages}
+            <span className="sr-only" role="status">
+              {titleStatus}
             </span>
-          </footer>
+            <input
+              className="docx-title"
+              aria-label="Page title"
+              title={titleStatus}
+              value={title}
+              placeholder="Untitled"
+              disabled={!editable}
+              onChange={(event) => onTitleChange(event.target.value)}
+              onBlur={onTitleBlur}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  event.currentTarget.blur();
+                  if (!collection) editor?.commands.focus();
+                }
+              }}
+            />
+            <span className="docx-brand">
+              renote<span>{collection ? "COLLECTION" : "DOCUMENT"}</span>
+            </span>
+          </header>
+          {collection ? (
+            <p className="docx-collection-message">Rows and properties are coming soon.</p>
+          ) : (
+            <EditorContent editor={editor} className="docx-body" />
+          )}
         </article>
       </div>
     </div>
   );
 }
 
-function usePageCount(editor: Editor | null) {
-  const [pages, setPages] = useState(1);
-  useEffect(() => {
-    if (!editor) return;
-    const measure = () => {
-      const element = editor.view.dom;
-      const styles = getComputedStyle(element);
-      const lineHeight = Number.parseFloat(styles.lineHeight) || 24;
-      const contentHeight = element.scrollHeight;
-      setPages(Math.max(1, Math.ceil(contentHeight / (lineHeight * 32))));
-    };
-    measure();
-    editor.on("update", measure);
-    return () => {
-      editor.off("update", measure);
-    };
-  }, [editor]);
-  return pages;
-}
-
-function Toolbar({ editor, editable }: { editor: Editor | null; editable: boolean }) {
+function Toolbar({
+  editor,
+  editable,
+  zoom,
+  onZoomChange,
+  title,
+  actions,
+  collection,
+  saveStatus,
+}: {
+  editor: Editor | null;
+  editable: boolean;
+  zoom: number;
+  onZoomChange: (zoom: number) => void;
+  title: string;
+  actions: ReactNode;
+  collection: boolean;
+  saveStatus: string;
+}) {
   const state = useEditorState({
     editor,
     selector: ({ editor: current }) => {
@@ -152,6 +293,11 @@ function Toolbar({ editor, editable }: { editor: Editor | null; editable: boolea
         bulletList: current.isActive("bulletList"),
         orderedList: current.isActive("orderedList"),
         link: current.isActive("link"),
+        code: current.isActive("code"),
+        blockquote: current.isActive("blockquote"),
+        fontFamily: (current.getAttributes("textStyle").fontFamily as string | undefined) ?? "",
+        fontSize: (current.getAttributes("textStyle").fontSize as string | undefined) ?? "16px",
+        color: (current.getAttributes("textStyle").color as string | undefined) ?? "#242424",
         align: (["center", "right", "justify"] as const).find((value) =>
           current.isActive({ textAlign: value }),
         ),
@@ -182,20 +328,31 @@ function Toolbar({ editor, editable }: { editor: Editor | null; editable: boolea
 
   return (
     <div className="docx-toolbar" role="toolbar" aria-label="Formatting">
-      <ToolbarButton
-        label="Undo"
-        disabled={!editable || !state?.canUndo}
-        onClick={() => run((current) => current.chain().focus().undo().run())}
-      >
-        <Undo2 size={15} />
-      </ToolbarButton>
-      <ToolbarButton
-        label="Redo"
-        disabled={!editable || !state?.canRedo}
-        onClick={() => run((current) => current.chain().focus().redo().run())}
-      >
-        <Redo2 size={15} />
-      </ToolbarButton>
+      <div className="docx-toolbar-group">
+        <ToolbarButton
+          label="Zoom out"
+          disabled={zoom <= 50}
+          onClick={() => onZoomChange(Math.max(50, zoom - 10))}
+        >
+          <Minus size={17} />
+        </ToolbarButton>
+        <button
+          type="button"
+          className="docx-zoom"
+          title="Reset zoom"
+          aria-label={`Zoom ${zoom}%, reset to 100%`}
+          onClick={() => onZoomChange(100)}
+        >
+          {zoom}%
+        </button>
+        <ToolbarButton
+          label="Zoom in"
+          disabled={zoom >= 150}
+          onClick={() => onZoomChange(Math.min(150, zoom + 10))}
+        >
+          <Plus size={17} />
+        </ToolbarButton>
+      </div>
       <span className="docx-toolbar-divider" />
       <select
         className="docx-style-select"
@@ -211,63 +368,187 @@ function Toolbar({ editor, editable }: { editor: Editor | null; editable: boolea
           });
         }}
       >
-        <option value={0}>Normal</option>
+        <option value={0}>Text</option>
         <option value={1}>Heading 1</option>
         <option value={2}>Heading 2</option>
         <option value={3}>Heading 3</option>
       </select>
       <span className="docx-toolbar-divider" />
-      <ToolbarButton label="Paragraph" disabled={!editable} onClick={() => run((current) => current.chain().focus().setParagraph().run())}>
-        <Pilcrow size={15} />
+      <select
+        className="docx-font-select"
+        aria-label="Font family"
+        disabled={!editable}
+        value={state?.fontFamily ?? ""}
+        onChange={(event) =>
+          run((current) =>
+            event.target.value
+              ? current.chain().focus().setFontFamily(event.target.value).run()
+              : current.chain().focus().unsetFontFamily().run(),
+          )
+        }
+      >
+        <option value="">Default · Sans</option>
+        <option value="Arial">Arial</option>
+        <option value="Georgia">Georgia</option>
+        <option value="monospace">Monospace</option>
+      </select>
+      <span className="docx-toolbar-divider" />
+      <select
+        className="docx-size-select"
+        aria-label="Font size"
+        disabled={!editable}
+        value={state?.fontSize ?? "16px"}
+        onChange={(event) =>
+          run((current) => current.chain().focus().setFontSize(event.target.value).run())
+        }
+      >
+        {[12, 14, 16, 18, 20, 24, 28, 32, 48].map((size) => (
+          <option key={size} value={`${size}px`}>
+            {size}
+          </option>
+        ))}
+      </select>
+      <span className="docx-toolbar-divider" />
+      <ToolbarButton
+        label="Bold"
+        pressed={state?.bold}
+        disabled={!editable}
+        onClick={() => run((current) => current.chain().focus().toggleBold().run())}
+      >
+        <Bold size={17} />
       </ToolbarButton>
-      <ToolbarButton label="Heading 1" pressed={state?.heading === 1} disabled={!editable} onClick={() => run((current) => current.chain().focus().toggleHeading({ level: 1 }).run())}>
-        <Heading1 size={15} />
+      <ToolbarButton
+        label="Italic"
+        pressed={state?.italic}
+        disabled={!editable}
+        onClick={() => run((current) => current.chain().focus().toggleItalic().run())}
+      >
+        <Italic size={17} />
       </ToolbarButton>
-      <ToolbarButton label="Heading 2" pressed={state?.heading === 2} disabled={!editable} onClick={() => run((current) => current.chain().focus().toggleHeading({ level: 2 }).run())}>
-        <Heading2 size={15} />
+      <ToolbarButton
+        label="Underline"
+        pressed={state?.underline}
+        disabled={!editable}
+        onClick={() => run((current) => current.chain().focus().toggleUnderline().run())}
+      >
+        <UnderlineIcon size={17} />
       </ToolbarButton>
-      <ToolbarButton label="Heading 3" pressed={state?.heading === 3} disabled={!editable} onClick={() => run((current) => current.chain().focus().toggleHeading({ level: 3 }).run())}>
-        <Heading3 size={15} />
+      <ToolbarButton
+        label="Strikethrough"
+        pressed={state?.strike}
+        disabled={!editable}
+        onClick={() => run((current) => current.chain().focus().toggleStrike().run())}
+      >
+        <Strikethrough size={17} />
+      </ToolbarButton>
+      <ToolbarButton
+        label="Inline code"
+        pressed={state?.code}
+        disabled={!editable}
+        onClick={() => run((current) => current.chain().focus().toggleCode().run())}
+      >
+        <Code2 size={17} />
+      </ToolbarButton>
+      <label className="docx-color-picker" title="Text color">
+        <span aria-hidden>A</span>
+        <input
+          type="color"
+          aria-label="Text color"
+          disabled={!editable}
+          value={state?.color ?? "#242424"}
+          onChange={(event) =>
+            run((current) => current.chain().focus().setColor(event.target.value).run())
+          }
+        />
+      </label>
+      <ToolbarButton
+        label="Highlight"
+        pressed={state?.highlight}
+        disabled={!editable}
+        onClick={() => run((current) => current.chain().focus().toggleHighlight().run())}
+      >
+        <Highlighter size={17} />
       </ToolbarButton>
       <span className="docx-toolbar-divider" />
-      <ToolbarButton label="Bold" pressed={state?.bold} disabled={!editable} onClick={() => run((current) => current.chain().focus().toggleBold().run())}>
-        <Bold size={15} />
-      </ToolbarButton>
-      <ToolbarButton label="Italic" pressed={state?.italic} disabled={!editable} onClick={() => run((current) => current.chain().focus().toggleItalic().run())}>
-        <Italic size={15} />
-      </ToolbarButton>
-      <ToolbarButton label="Underline" pressed={state?.underline} disabled={!editable} onClick={() => run((current) => current.chain().focus().toggleUnderline().run())}>
-        <UnderlineIcon size={15} />
-      </ToolbarButton>
-      <ToolbarButton label="Strikethrough" pressed={state?.strike} disabled={!editable} onClick={() => run((current) => current.chain().focus().toggleStrike().run())}>
-        <Strikethrough size={15} />
-      </ToolbarButton>
-      <ToolbarButton label="Highlight" pressed={state?.highlight} disabled={!editable} onClick={() => run((current) => current.chain().focus().toggleHighlight().run())}>
-        <Highlighter size={15} />
-      </ToolbarButton>
-      <span className="docx-toolbar-divider" />
-      <ToolbarButton label="Align left" pressed={!state?.align} disabled={!editable} onClick={() => run((current) => current.chain().focus().setTextAlign("left").run())}>
-        <AlignLeft size={15} />
-      </ToolbarButton>
-      <ToolbarButton label="Align center" pressed={state?.align === "center"} disabled={!editable} onClick={() => run((current) => current.chain().focus().setTextAlign("center").run())}>
-        <AlignCenter size={15} />
-      </ToolbarButton>
-      <ToolbarButton label="Align right" pressed={state?.align === "right"} disabled={!editable} onClick={() => run((current) => current.chain().focus().setTextAlign("right").run())}>
-        <AlignRight size={15} />
-      </ToolbarButton>
-      <ToolbarButton label="Justify" pressed={state?.align === "justify"} disabled={!editable} onClick={() => run((current) => current.chain().focus().setTextAlign("justify").run())}>
-        <AlignJustify size={15} />
-      </ToolbarButton>
-      <span className="docx-toolbar-divider" />
-      <ToolbarButton label="Bulleted list" pressed={state?.bulletList} disabled={!editable} onClick={() => run((current) => current.chain().focus().toggleBulletList().run())}>
-        <List size={15} />
-      </ToolbarButton>
-      <ToolbarButton label="Numbered list" pressed={state?.orderedList} disabled={!editable} onClick={() => run((current) => current.chain().focus().toggleOrderedList().run())}>
-        <ListOrdered size={15} />
-      </ToolbarButton>
       <ToolbarButton label="Link" pressed={state?.link} disabled={!editable} onClick={setLink}>
-        <LinkIcon size={15} />
+        <LinkIcon size={17} />
       </ToolbarButton>
+      <ToolbarButton
+        label="Block quote"
+        pressed={state?.blockquote}
+        disabled={!editable}
+        onClick={() => run((current) => current.chain().focus().toggleBlockquote().run())}
+      >
+        <Quote size={17} />
+      </ToolbarButton>
+      <span className="docx-toolbar-divider" />
+      <ToolbarButton
+        label="Bulleted list"
+        pressed={state?.bulletList}
+        disabled={!editable}
+        onClick={() => run((current) => current.chain().focus().toggleBulletList().run())}
+      >
+        <List size={17} />
+      </ToolbarButton>
+      <ToolbarButton
+        label="Numbered list"
+        pressed={state?.orderedList}
+        disabled={!editable}
+        onClick={() => run((current) => current.chain().focus().toggleOrderedList().run())}
+      >
+        <ListOrdered size={17} />
+      </ToolbarButton>
+      <select
+        className="docx-alignment-select"
+        aria-label="Text alignment"
+        disabled={!editable}
+        value={state?.align ?? "left"}
+        onChange={(event) =>
+          run((current) => current.chain().focus().setTextAlign(event.target.value).run())
+        }
+      >
+        <option value="left">Align left</option>
+        <option value="center">Center</option>
+        <option value="right">Align right</option>
+        <option value="justify">Justify</option>
+      </select>
+      <span className="docx-toolbar-divider" />
+      <ToolbarButton
+        label="Undo"
+        disabled={!editable || !state?.canUndo}
+        onClick={() => run((current) => current.chain().focus().undo().run())}
+      >
+        <Undo2 size={15} />
+      </ToolbarButton>
+      <ToolbarButton
+        label="Redo"
+        disabled={!editable || !state?.canRedo}
+        onClick={() => run((current) => current.chain().focus().redo().run())}
+      >
+        <Redo2 size={15} />
+      </ToolbarButton>
+      <span className="docx-toolbar-divider" />
+      <span className="docx-toolbar-spacer" />
+      <span className="docx-save-status" role="status">
+        {saveStatus}
+      </span>
+      <ToolbarButton
+        label="Download HTML"
+        disabled={!editor || collection}
+        onClick={() => {
+          if (!editor) return;
+          const document = `<!doctype html><html><head><meta charset="utf-8"></head><body>${editor.getHTML()}</body></html>`;
+          const url = URL.createObjectURL(new Blob([document], { type: "text/html" }));
+          const anchor = window.document.createElement("a");
+          anchor.href = url;
+          anchor.download = `${title.replace(/[^a-z0-9 _-]/gi, "").trim() || "Untitled"}.html`;
+          anchor.click();
+          URL.revokeObjectURL(url);
+        }}
+      >
+        <Download size={17} />
+      </ToolbarButton>
+      {actions}
     </div>
   );
 }

@@ -6,6 +6,7 @@ import * as Y from 'yjs';
 import { prosemirrorJSONToYDoc } from 'y-prosemirror';
 import { schema } from '../../../packages/editor-schema';
 let mf:Miniflare,db:D1Database;
+let options:ConstructorParameters<typeof Miniflare>[0];
 const origin='http://localhost:5173';
 const cookies:Record<string,string>={};
 async function request(path:string,method='GET',body?:unknown,who='owner',headers:Record<string,string>={}){
@@ -16,7 +17,8 @@ async function json(path:string,method='GET',body?:unknown,who='owner',headers:R
   if(!r.ok)throw new Error(`${method} ${path}: ${r.status} ${JSON.stringify(data)}`);return data.data;
 }
 beforeAll(async()=>{
-  mf=new Miniflare({modules:[{type:'ESModule',path:'dist/index.js'}],compatibilityDate:'2025-11-21',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],r2Buckets:['FILES','BACKUPS'],durableObjects:{CONTROL:{className:'Control',useSQLite:true},DOCUMENTS:{className:'Document',useSQLite:true}},bindings:{APP_ORIGIN:origin,ENVIRONMENT:'test',BETTER_AUTH_SECRET:'test-secret-at-least-32-characters-long',INTERNAL_SECRET:'internal-test-secret',ADMIN_SECRET:'admin-test-secret',PAYLOAD_KEY:Buffer.from(webcrypto.getRandomValues(new Uint8Array(32))).toString('base64'),RESEND_FROM:'Renote <onboarding@resend.dev>',RESEND_API_KEY:'test'}});
+  options={modules:[{type:'ESModule',path:'dist/index.js'}],compatibilityDate:'2025-11-21',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],r2Buckets:['FILES','BACKUPS'],durableObjects:{CONTROL:{className:'Control',useSQLite:true},DOCUMENTS:{className:'Document',useSQLite:true}},bindings:{APP_ORIGIN:origin,ENVIRONMENT:'test',BETTER_AUTH_SECRET:'test-secret-at-least-32-characters-long',INTERNAL_SECRET:'internal-test-secret',ADMIN_SECRET:'admin-test-secret',PAYLOAD_KEY:Buffer.from(webcrypto.getRandomValues(new Uint8Array(32))).toString('base64'),RESEND_FROM:'Renote <onboarding@resend.dev>',RESEND_API_KEY:'test'}};
+  mf=new Miniflare(options);
   db=await mf.getD1Database('DB') as unknown as D1Database;
   for(const f of ['0001_initial.sql','0002_auth_rate_limit.sql']){const sql=await readFile(new URL(`../../../packages/db/migrations/${f}`,import.meta.url),'utf8');
     // SQL parser keeps trigger BEGIN...END statements intact.
@@ -111,5 +113,41 @@ describe('real Workers/D1/R2/DO service integration',()=>{
   it('exports all queried data and denies row grants',async()=>{
     const csv=await request(`/api/v1/databases/${databaseId}/export`,'POST',{});expect(csv.status).toBe(200);expect(await csv.text()).toContain('One');
     expect((await request(`/api/v1/pages/${rowId}/invitations`,'POST',{email:'viewer@example.com',role:'viewer'})).status).toBe(422);
+  });
+  it('saves formatted documents durably, detects conflicts, and preserves permissions',async()=>{
+    const p=await json('/api/v1/pages','POST',{parentId:pageId,kind:'note',title:'Database saved document'}),path=`/api/v1/pages/${p.id}/document`;
+    const initial=await json(path);expect(initial.sequence).toBe(0);
+    const document={type:'doc',content:[{type:'paragraph',attrs:{textAlign:'center'},content:[{type:'text',text:'Saved in SQLite',marks:[{type:'textStyle',attrs:{fontSize:'24px',fontFamily:'Georgia',color:'#123456'}},{type:'highlight',attrs:{color:null}},{type:'link',attrs:{href:'https://example.com',target:'_blank',rel:'noopener noreferrer nofollow',class:null}}]}]}]};
+    const input={document,generation:initial.generation,expectedSequence:0,operationId:'save-document-1'};
+    expect((await request(path,'PUT',input,'viewer')).status).toBe(403);
+    expect((await request(path,'GET',undefined,'anonymous')).status).toBe(401);
+    // outsider acquired viewer access to the parent in the invitation test.
+    const saved=await json(path,'PUT',input,'editor');expect(saved.sequence).toBe(1);
+    expect((await json(path,'PUT',input,'editor')).sequence).toBe(1);
+    const loaded=(await json(path,'GET',undefined,'viewer')).document as typeof document;
+    expect(loaded.content[0]!.attrs).toEqual({textAlign:'center'});
+    expect(loaded.content[0]!.content[0]!.text).toBe('Saved in SQLite');
+    expect(loaded.content[0]!.content[0]!.marks).toEqual(expect.arrayContaining(document.content[0]!.content[0]!.marks));
+    expect((await request(path,'PUT',{...input,operationId:'stale-save'},'editor')).status).toBe(409);
+    expect((await request(path,'PUT',{...input,document:{type:'doc',content:[{type:'invalid'}]},operationId:'bad-save'})).status).toBe(422);
+    const second={...input,expectedSequence:1,operationId:'save-document-2',document:{type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'Second saved version'}]}]}};
+    expect((await json(path,'PUT',second)).sequence).toBe(2);
+    expect((await json(path)).document).toEqual(second.document);
+    expect(await (await request(`/api/v1/pages/${p.id}/export?format=json`)).text()).toContain('Second saved version');
+    const copy=await json(`/api/v1/pages/${p.id}/duplicate`,'POST');
+    expect((await json(`/api/v1/pages/${(copy.page as {id:string}).id}/document`)).document).toEqual(second.document);
+    expect((await request(`/api/v1/pages/${databaseId}/document`)).status).toBe(422);
+    await json(`/api/v1/pages/${p.id}/trash`,'POST');
+    expect((await request(path)).status).toBe(404);
+    expect((await request(path,'PUT',second)).status).toBe(404);
+  });
+  it('recovers saved content after the Workers runtime restarts',async()=>{
+    const p=await json('/api/v1/pages','POST',{parentId:null,kind:'note',title:'Restart persistence test'}),path=`/api/v1/pages/${p.id}/document`;
+    const initial=await json(path);
+    const document={type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'Survives a runtime restart'}]}]};
+    await json(path,'PUT',{document,generation:initial.generation,expectedSequence:0,operationId:'restart-save'});
+    await mf.setOptions(options);
+    const loaded=await json(path);
+    expect(loaded.sequence).toBe(1);expect(loaded.document).toEqual(document);
   });
 });

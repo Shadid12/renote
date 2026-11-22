@@ -1,14 +1,14 @@
 import { Schema } from 'prosemirror-model';
 export interface EditorNode {type:string;attrs?:Record<string,unknown>;text?:string;marks?:{type:string;attrs?:Record<string,unknown>}[];content?:EditorNode[]}
-const attrs={blockId:{default:null}};
+const attrs={blockId:{default:null},textAlign:{default:null}};
 export const schema=new Schema({nodes:{
   doc:{content:'block+'},text:{group:'inline'},paragraph:{group:'block',content:'inline*',attrs},heading:{group:'block',content:'inline*',attrs:{...attrs,level:{default:1}}},
-  bulletList:{group:'block',content:'listItem+'},orderedList:{group:'block',content:'listItem+',attrs:{start:{default:1}}},listItem:{content:'paragraph block*'},
+  bulletList:{group:'block',content:'listItem+'},orderedList:{group:'block',content:'listItem+',attrs:{start:{default:1},type:{default:null}}},listItem:{content:'paragraph block*'},
   taskList:{group:'block',content:'taskItem+'},taskItem:{content:'paragraph block*',attrs:{checked:{default:false}}},blockquote:{group:'block',content:'block+'},
   codeBlock:{group:'block',content:'text*',marks:'',attrs:{language:{default:null}}},horizontalRule:{group:'block'},hardBreak:{inline:true,group:'inline'},
   table:{group:'block',content:'tableRow+'},tableRow:{content:'(tableCell|tableHeader)+'},tableCell:{content:'block+',attrs:{colspan:{default:1},rowspan:{default:1},colwidth:{default:null}}},tableHeader:{content:'block+',attrs:{colspan:{default:1},rowspan:{default:1},colwidth:{default:null}}},
   image:{group:'block',atom:true,attrs:{assetId:{default:null},alt:{default:''},caption:{default:''}}},file:{group:'block',atom:true,attrs:{assetId:{default:null}}},pageLink:{group:'block',atom:true,attrs:{pageId:{default:null}}},databaseView:{group:'block',atom:true,attrs:{databaseId:{default:null},viewId:{default:null}}},
-},marks:{bold:{},italic:{},underline:{},strike:{},code:{},link:{attrs:{href:{}},inclusive:false}}});
+},marks:{bold:{},italic:{},underline:{},strike:{},code:{},link:{attrs:{href:{},target:{default:null},rel:{default:null},class:{default:null}},inclusive:false},textStyle:{attrs:{color:{default:null},fontFamily:{default:null},fontSize:{default:null}}},highlight:{attrs:{color:{default:null}}}}});
 export const EMPTY_DOCUMENT:EditorNode={type:'doc',content:[{type:'paragraph'}]};
 export function validateDocument(input:unknown):EditorNode {
   if(JSON.stringify(input).length>1048576)throw new Error('Document exceeds 1 MB.');
@@ -17,13 +17,24 @@ export function validateDocument(input:unknown):EditorNode {
     if(!n||typeof n!=='object'||++count>10000||depth>40||!schema.nodes[n.type])throw new Error('Invalid document schema.');
     if(n.attrs) {const spec=schema.nodes[n.type]!.spec.attrs??{};for(const key of Object.keys(n.attrs))if(!(key in spec))throw new Error('Unknown node attribute.');}
     if(n.type==='heading'&&![1,2,3].includes(Number(n.attrs?.level??1)))throw new Error('Invalid heading.');
+    if(n.attrs?.textAlign!=null&&!['left','center','right','justify'].includes(String(n.attrs.textAlign)))throw new Error('Invalid alignment.');
     if(['image','file'].includes(n.type)&&typeof n.attrs?.assetId!=='string')throw new Error('Asset ID required.');
     if(n.type==='pageLink'&&typeof n.attrs?.pageId!=='string')throw new Error('Page ID required.');
     if(n.type==='databaseView'&&(typeof n.attrs?.databaseId!=='string'||typeof n.attrs?.viewId!=='string'))throw new Error('Database reference required.');
     if(n.type==='table'&&(inTable||(n.content?.length??0)>100))throw new Error('Invalid table size/nesting.');
     if(n.type==='tableRow'&&(n.content?.length??0)>20)throw new Error('Too many columns.');
     if(['tableCell','tableHeader'].includes(n.type)&&(Number(n.attrs?.colspan??1)!==1||Number(n.attrs?.rowspan??1)!==1))throw new Error('Merged cells are unsupported.');
-    for(const m of n.marks??[]) {if(!schema.marks[m.type])throw new Error('Unknown mark.');if(m.type==='link'){const href=String(m.attrs?.href??'');if(!/^(https?:|mailto:|\/app\/pages\/)/i.test(href))throw new Error('Unsafe link.');}}
+    for(const m of n.marks??[]) {
+      if(!schema.marks[m.type])throw new Error('Unknown mark.');
+      for(const key of Object.keys(m.attrs??{}))if(!(key in (schema.marks[m.type]!.spec.attrs??{})))throw new Error('Unknown mark attribute.');
+      if(m.type==='link'){const href=String(m.attrs?.href??'');if(!/^(https?:|mailto:|\/app\/pages\/)/i.test(href))throw new Error('Unsafe link.');}
+      if(m.type==='textStyle'||m.type==='highlight'){
+        const a=m.attrs??{};
+        if(a.color!=null&&!/^(#[\da-f]{3,8}|rgba?\([\d.,%\s]+\)|[a-z]{1,24})$/i.test(String(a.color)))throw new Error('Invalid color.');
+        if(a.fontSize!=null&&!/^\d{1,3}(\.\d+)?(px|pt|em|rem|%)$/.test(String(a.fontSize)))throw new Error('Invalid font size.');
+        if(a.fontFamily!=null&&!/^[\w\s,.'"-]{1,200}$/.test(String(a.fontFamily)))throw new Error('Invalid font family.');
+      }
+    }
     for(const child of n.content??[])visit(child,depth+1,inTable||n.type==='table');
   }
   visit(input as EditorNode,0,false);schema.nodeFromJSON(input).check();return input as EditorNode;

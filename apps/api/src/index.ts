@@ -10,6 +10,7 @@ import { sharing } from './sharing';
 import { databases } from './databases';
 import { assets } from './assets';
 import { utilities } from './utilities';
+import { documents } from './documents';
 import { handleQueue, scheduled } from '../../jobs/index';
 export { Document } from '../../collab/document';
 
@@ -99,7 +100,7 @@ app.use('/api/v1/*',async(c,next)=>{
     await stmt(c.env.DB,'UPDATE operations SET result=?,status=?,page_id=? WHERE id=?',JSON.stringify({body,status:c.res.status}),'succeeded',pageId??null,operationId).run();
   }
 });
-app.route('/api/v1',pages);app.route('/api/v1',sharing);app.route('/api/v1',databases);app.route('/api/v1',assets);app.route('/api/v1',utilities);
+app.route('/api/v1',pages);app.route('/api/v1',documents);app.route('/api/v1',sharing);app.route('/api/v1',databases);app.route('/api/v1',assets);app.route('/api/v1',utilities);
 app.notFound(c=>c.json({error:{code:'NOT_FOUND',message:'Route unavailable.',requestId:c.get('requestId')}},404));
 
 /** Single control-plane sequencer: keeps auth/ACL/hierarchy check+write operations ordered.

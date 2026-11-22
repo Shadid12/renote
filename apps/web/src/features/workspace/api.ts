@@ -3,6 +3,8 @@ import {
   pageDetailSchema,
   pageSummarySchema,
   trashItemSchema,
+  documentSnapshotSchema,
+  type SaveDocumentInput,
   type CreatePageInput,
   type PageDetail,
   type UpdatePageInput,
@@ -14,6 +16,15 @@ import { apiRequest } from "../../lib/api/client";
 const pageList = successEnvelopeSchema(z.array(pageSummarySchema));
 const pageResponse = successEnvelopeSchema(pageDetailSchema);
 const trashResponse = successEnvelopeSchema(z.array(trashItemSchema));
+const documentResponse = successEnvelopeSchema(documentSnapshotSchema);
+
+export function fetchDocument(pageId: string, signal?: AbortSignal) {
+  return apiRequest(`/api/v1/pages/${pageId}/document`, { schema: documentResponse, signal }).then((result) => result.data);
+}
+
+export function saveDocument(pageId: string, input: SaveDocumentInput) {
+  return apiRequest(`/api/v1/pages/${pageId}/document`, { method: "PUT", body: input, schema: documentResponse }).then((result) => result.data);
+}
 
 export function fetchTree(parentId: string | null, signal?: AbortSignal) {
   const query = parentId ? `?parentId=${encodeURIComponent(parentId)}` : "";

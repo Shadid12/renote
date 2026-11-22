@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import * as Y from 'yjs';
-import { prosemirrorJSONToYDoc,yDocToProsemirrorJSON } from 'y-prosemirror';
+import { prosemirrorJSONToYDoc,prosemirrorJSONToYXmlFragment,yDocToProsemirrorJSON } from 'y-prosemirror';
 import type { Env } from '../api/src/env';
 import { base64,bytes,hash,now,one,stmt } from '../api/src/util';
 import { access } from '../../packages/permissions';
@@ -26,7 +26,7 @@ export class Document extends DurableObject<Env> {
       await this.sync(server);await this.ctx.storage.setAlarm(now()+2000);
       return new Response(null,{status:101,webSocket:client});
     }
-    const body=await request.json() as {pageId:string;document?:EditorNode;update?:string;generation?:number};
+    const body=await request.json() as {pageId:string;document?:EditorNode;update?:string;generation?:number;expectedSequence?:number;operationId?:string;actorId?:string};
     if(path==='/initialize'){
       if(this.state?.deleted)return new Response('Purged',{status:410});
       const page=await one<{generation:number;schema_version:number}>(this.env.DB,'SELECT generation,schema_version FROM pages WHERE id=?',body.pageId);
@@ -38,6 +38,37 @@ export class Document extends DurableObject<Env> {
     if(path==='/purge'){this.state.deleted=true;for(const ws of this.ctx.getWebSockets())ws.close(4404,'Page deleted');await this.ctx.storage.deleteAll();await this.ctx.storage.put('state',this.state);this.doc.destroy();this.doc=new Y.Doc();return Response.json({ok:true});}
     if(this.state.deleted)return new Response('Purged',{status:410});
     if(path==='/snapshot')return Response.json(this.snapshot());
+    if(path==='/save'){
+      const document=validateDocument(body.document);
+      const digest=await hash(JSON.stringify(document));
+      const opkey=`save:${await hash(`${body.actorId}:${body.operationId}`)}`;
+      const previous=await this.ctx.storage.get<{digest:string;sequence:number;generation:number}>(opkey);
+      if(previous){
+        if(previous.digest!==digest)return new Response('Operation payload mismatch',{status:409});
+        return Response.json({document,generation:previous.generation,sequence:previous.sequence});
+      }
+      if(body.generation!==this.state.generation||body.expectedSequence!==this.state.sequence)return new Response('Document changed',{status:409});
+      const candidate=new Y.Doc();
+      try{
+        Y.applyUpdate(candidate,Y.encodeStateAsUpdate(this.doc));
+        const vector=Y.encodeStateVector(candidate);
+        prosemirrorJSONToYXmlFragment(schema,document,candidate.getXmlFragment('body'));
+        const update=Y.encodeStateAsUpdate(candidate,vector),checkpoint=Y.encodeStateAsUpdate(candidate);
+        const state={...this.state,sequence:this.state.sequence+1,dirty:true};
+        // Keep CRDT history intact and acknowledge only after the SQLite write commits.
+        await this.ctx.storage.transaction(async tx=>{
+          await tx.put({state,checkpoint,[opkey]:{digest,sequence:state.sequence,generation:state.generation}});
+          for(const key of (await tx.list({prefix:'update:'})).keys())await tx.delete(key);
+          await tx.setAlarm(now()+1000);
+        });
+        this.doc.destroy();this.doc=candidate;this.state=state;
+        for(const peer of this.ctx.getWebSockets()){
+          if(await this.authority(peer.deserializeAttachment() as Connection))peer.send(JSON.stringify({type:'update',update:base64(update),sequence:state.sequence,generation:state.generation}));
+          else peer.close(4403,'Access lost');
+        }
+        return Response.json({document,generation:state.generation,sequence:state.sequence});
+      }finally{if(candidate!==this.doc)candidate.destroy();}
+    }
     if(path==='/restore'){
       if(this.ctx.getWebSockets().length)return new Response('Disconnect clients before restore',{status:409});
       const next=new Y.Doc();Y.applyUpdate(next,bytes(body.update??''));validateDocument(yDocToProsemirrorJSON(next,'body'));await this.ctx.storage.deleteAll();this.doc.destroy();this.doc=next;this.state.generation=body.generation??this.state.generation+1;this.state.sequence=0;this.state.dirty=true;await this.ctx.storage.put({state:this.state,checkpoint:Y.encodeStateAsUpdate(next)});await this.ctx.storage.setAlarm(now()+1000);return Response.json({ok:true});
