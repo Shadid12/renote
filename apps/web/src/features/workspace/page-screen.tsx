@@ -18,6 +18,7 @@ import { isApiError } from "../../lib/api/errors";
 import { queryKeys } from "../../lib/api/query-client";
 import { useToast } from "@renote/ui";
 import { ArrowUpRight, Check, FileText, Layers, LockKeyhole, MoreHorizontal } from "lucide-react";
+import { DocumentEditor } from "./document-editor";
 import {
   createPage,
   duplicatePage,
@@ -278,24 +279,24 @@ function PageScreen({ page }: { page: PageDetail }) {
             </span>
             <span>Revision {page.revision}</span>
           </div>
-          <div className="editor-placeholder">
-            <span className="technical-label">A WORKSPACE IN THE MAKING</span>
-            <h2>
-              {page.kind === "database"
-                ? "A place to bring it all together."
-                : "Every idea needs a starting point."}
-            </h2>
-            <p>
-              {page.kind === "database"
-                ? "Your collection is ready to name and organize. Rows and properties are coming soon."
-                : "Make this page your own with a title. The writing editor is coming soon; your pages, favorites, and organization are ready to use."}
-            </p>
-            <div className="notebook-lines" aria-hidden>
-              <span />
-              <span />
-              <span />
+          {page.kind === "database" ? (
+            <div className="editor-placeholder">
+              <span className="technical-label">A WORKSPACE IN THE MAKING</span>
+              <h2>A place to bring it all together.</h2>
+              <p>Your collection is ready to name and organize. Rows and properties are coming soon.</p>
+              <div className="notebook-lines" aria-hidden>
+                <span />
+                <span />
+                <span />
+              </div>
             </div>
-          </div>
+          ) : (
+            <DocumentEditor
+              pageId={page.id}
+              title={title}
+              editable={page.capabilities.canEditContent}
+            />
+          )}
           {page.duplicateStatus === "incomplete" ? (
             <p className="mt-4 text-sm text-warning">
               Asset copying is incomplete. Retrying duplication will not create another copy.

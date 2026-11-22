@@ -24,10 +24,6 @@ export function WorkspaceShell() {
     queryKey: queryKeys.shared(),
     queryFn: ({ signal }) => fetchShared(signal),
   });
-  const recent = useQuery({
-    queryKey: queryKeys.recent(),
-    queryFn: ({ signal }) => fetchRecent(signal),
-  });
 
   if (session.status === "loading") {
     return (
@@ -125,16 +121,6 @@ export function WorkspaceShell() {
             >
               View all
             </NavLink>
-          </section>
-        )}
-        {Boolean(recent.data?.length) && (
-          <section>
-            <h2 className="px-2 text-xs text-ink-muted">Recent</h2>
-            <PageLinks
-              pages={(recent.data ?? []).slice(0, 5)}
-              empty="No recent pages."
-              onNavigate={() => setDrawer(false)}
-            />
           </section>
         )}
       </nav>
