@@ -1,10 +1,11 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "renote-web",
+  "account_id": "864d2596d40424fa55b25c331c43c352",
   "compatibility_date": "2026-11-21",
   "main": "./worker/index.ts",
   "compatibility_flags": ["nodejs_compat"],
-  "services": [{ "binding": "API", "service": "renote-api-staging" }],
+  "services": [{ "binding": "API", "service": "renote-api-staging", "remote": true }],
   "assets": {
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*", "/collab/*"]

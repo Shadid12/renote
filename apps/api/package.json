@@ -28,6 +28,6 @@
     "miniflare": "4.20251125.0",
     "typescript": "5.9.3",
     "vitest": "4.0.15",
-    "wrangler": "4.50.0"
+    "wrangler": "4.97.0"
   }
 }
