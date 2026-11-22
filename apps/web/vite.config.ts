@@ -13,7 +13,10 @@ function syncDevVars() {
       .map((line) => line.trim())
       .filter((line) => /^(RESEND_API_KEY|RESEND_FROM|APP_ORIGIN)=/.test(line));
     if (lines.length) {
-      writeFileSync(fileURLToPath(new URL("./.dev.vars", import.meta.url)), `${lines.join("\n")}\n`);
+      writeFileSync(
+        fileURLToPath(new URL("./.dev.vars", import.meta.url)),
+        `${lines.join("\n")}\n`,
+      );
     }
   } catch {
     /* CI and previews may not have a local email secret. */
@@ -22,8 +25,9 @@ function syncDevVars() {
 
 syncDevVars();
 
-export default defineConfig({
-  plugins: [react(), tailwindcss(), cloudflare()],
+export default defineConfig(({ command, isPreview }) => ({
+  // Local requests use the API's Wrangler server; deployed builds use service bindings.
+  plugins: [react(), tailwindcss(), ...(command === "build" || isPreview ? [cloudflare()] : [])],
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
@@ -31,5 +35,9 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    proxy: {
+      "/api": { target: "http://127.0.0.1:8787" },
+      "/collab": { target: "http://127.0.0.1:8787", ws: true },
+    },
   },
-});
+}));

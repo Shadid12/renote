@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router-dom";
 import "@renote/ui/styles.css";
+import "./styles.css";
 import { router } from "./app/router";
 import { AppErrorBoundary } from "./components/error-boundary";
 import { createQueryClient } from "./lib/api/query-client";

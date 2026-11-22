@@ -9,7 +9,7 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
   return (
     <input
       className={cn(
-        "h-10 w-full rounded-[var(--radius-control)] border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-muted",
+        "rn-input h-10 w-full rounded-[var(--radius-control)] border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-muted",
         className,
       )}
       {...props}
@@ -39,5 +39,9 @@ export function FieldError({ id, children }: { id?: string; children?: ReactNode
 }
 
 export function FormMessage({ children }: { children: ReactNode }) {
-  return <div className="rounded-[var(--radius-control)] border border-line bg-surface-muted px-3 py-2 text-sm">{children}</div>;
+  return (
+    <div className="rounded-[var(--radius-control)] border border-line bg-surface-muted px-3 py-2 text-sm">
+      {children}
+    </div>
+  );
 }

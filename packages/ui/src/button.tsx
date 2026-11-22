@@ -5,14 +5,15 @@ import type { ButtonHTMLAttributes } from "react";
 import { cn } from "./cn";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] border text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-55",
+  "rn-button inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] border text-sm font-medium disabled:pointer-events-none disabled:opacity-55",
   {
     variants: {
       variant: {
-        primary: "border-transparent bg-accent text-accent-ink hover:bg-accent/90",
-        secondary: "border-line bg-surface text-ink hover:bg-surface-muted",
-        ghost: "border-transparent bg-transparent text-ink hover:bg-surface-muted",
-        danger: "border-transparent bg-danger text-danger-ink hover:bg-danger/90",
+        primary:
+          "rn-button-primary border-transparent bg-accent text-accent-ink hover:bg-accent/90",
+        secondary: "rn-button-secondary border-line bg-surface text-ink hover:bg-surface-muted",
+        ghost: "rn-button-ghost border-transparent bg-transparent text-ink hover:bg-surface-muted",
+        danger: "rn-button-danger border-transparent bg-danger text-danger-ink hover:bg-danger/90",
       },
       size: {
         sm: "h-8 px-2.5",
@@ -28,8 +29,7 @@ const buttonVariants = cva(
 );
 
 export interface ButtonProps
-  extends ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {
+  extends ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
   asChild?: boolean;
   pending?: boolean;
 }
@@ -52,7 +52,9 @@ export function Button({
       aria-busy={pending || undefined}
       {...props}
     >
-      {asChild ? children : (
+      {asChild ? (
+        children
+      ) : (
         <>
           {pending ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : null}
           {children}

@@ -1,8 +1,9 @@
 @import "tailwindcss" source(".");
+@source "../../../apps/web/src";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
+@theme inline {
   --font-sans: "IBM Plex Sans", "Segoe UI", sans-serif;
   --font-serif: "Source Serif 4", "Iowan Old Style", Georgia, serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
@@ -22,41 +23,47 @@
   --color-focus: var(--rn-focus);
 
   --shadow-overlay: 0 18px 50px rgb(20 24 20 / 0.16);
-  --radius-control: 0.55rem;
+  --radius-control: 0.4rem;
 }
 
 :root {
   color-scheme: light;
-  --rn-canvas: #f6f4ef;
-  --rn-surface: #fffcf7;
-  --rn-surface-muted: #efece4;
-  --rn-ink: #1d211c;
-  --rn-ink-muted: #5d645c;
-  --rn-line: #ddd7cb;
-  --rn-accent: #1f6b4a;
-  --rn-accent-ink: #f4fbf7;
+  --rn-canvas: #eeece4;
+  --rn-surface: #faf8f1;
+  --rn-surface-muted: #e3e0d5;
+  --rn-ink: #30332c;
+  --rn-ink-muted: #6b6d61;
+  --rn-line: #d0cec1;
+  --rn-accent: #be4529;
+  --rn-accent-ink: #fffaf1;
   --rn-danger: #9d2c2c;
   --rn-danger-ink: #fff7f6;
   --rn-warning: #8a5a12;
   --rn-success: #1d6b3a;
-  --rn-focus: #1f6b4a;
+  --rn-focus: #a33f28;
+  --rn-housing: #dfddd0;
+  --rn-olive: #676f52;
+  --rn-highlight: #ffffffa8;
 }
 
 .dark {
   color-scheme: dark;
-  --rn-canvas: #141714;
-  --rn-surface: #1c201c;
-  --rn-surface-muted: #262b26;
+  --rn-canvas: #242620;
+  --rn-surface: #2d3028;
+  --rn-surface-muted: #393d32;
   --rn-ink: #f3f1ea;
   --rn-ink-muted: #b4b8b0;
   --rn-line: #343a34;
-  --rn-accent: #7dcea5;
-  --rn-accent-ink: #102117;
+  --rn-accent: #ed805f;
+  --rn-accent-ink: #27170f;
   --rn-danger: #f0a3a0;
   --rn-danger-ink: #2a1212;
   --rn-warning: #e2b15a;
   --rn-success: #8ed7a4;
-  --rn-focus: #9be0b8;
+  --rn-focus: #ed987b;
+  --rn-housing: #303329;
+  --rn-olive: #b3bd96;
+  --rn-highlight: #ffffff12;
 }
 
 html,
@@ -76,6 +83,46 @@ body {
 :focus-visible {
   outline: 2px solid var(--rn-focus);
   outline-offset: 2px;
+}
+
+button,
+a,
+input {
+  -webkit-tap-highlight-color: transparent;
+}
+button:not(:disabled),
+a {
+  cursor: pointer;
+}
+::selection {
+  background: #be45292b;
+}
+.rn-button {
+  box-shadow:
+    inset 0 1px 0 var(--rn-highlight),
+    0 2px 0 #0000001c,
+    0 3px 5px #00000008;
+  transition:
+    background 150ms,
+    box-shadow 150ms,
+    transform 150ms;
+}
+.rn-button-primary,
+.rn-button-danger {
+  border-color: #00000020;
+}
+.rn-button:hover {
+  transform: translateY(-1px);
+}
+.rn-button:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 3px #00000020;
+}
+.rn-button-ghost {
+  box-shadow: none;
+}
+.rn-input {
+  box-shadow: inset 0 1px 3px #00000007;
 }
 
 @media (prefers-reduced-motion: reduce) {

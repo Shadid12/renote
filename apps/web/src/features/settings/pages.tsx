@@ -40,17 +40,22 @@ export function SettingsPage() {
   }
 
   return (
-    <main className="mx-auto max-w-2xl space-y-8 p-8">
+    <main className="settings-screen mx-auto max-w-2xl space-y-8 p-8">
       <header>
+        <p className="eyebrow">TUNE YOUR WORKSPACE</p>
         <h1 className="font-serif text-4xl">Settings</h1>
-        <p className="mt-2 text-sm text-ink-muted">Profile and appearance for this account. Password and session controls expand with the auth settings task.</p>
+        <p className="mt-2 text-sm text-ink-muted">
+          A few small adjustments to make this space feel like you.
+        </p>
       </header>
       <form className="space-y-3" onSubmit={onSubmit}>
         <Label htmlFor="display-name">Display name</Label>
         <Input id="display-name" value={name} onChange={(event) => setName(event.target.value)} />
         <FieldError>{error}</FieldError>
-        <p className="text-sm text-ink-muted">Email stays {session.me?.user.email}. Changing it is not part of V1.</p>
-        <Button type="submit" variant="primary" pending={pending}>Save profile</Button>
+        <p className="text-sm text-ink-muted">Account email: {session.me?.user.email}</p>
+        <Button type="submit" variant="primary" pending={pending}>
+          Save profile
+        </Button>
       </form>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Appearance</legend>
@@ -67,8 +72,16 @@ export function SettingsPage() {
         ))}
       </fieldset>
       <div className="flex gap-2">
-        <Button type="button" onClick={() => void session.signOut().then(() => navigate("/login"))}>Sign out</Button>
-        <Button type="button" variant="danger" onClick={() => void session.signOut(true).then(() => navigate("/login"))}>Sign out all devices</Button>
+        <Button type="button" onClick={() => void session.signOut().then(() => navigate("/login"))}>
+          Sign out
+        </Button>
+        <Button
+          type="button"
+          variant="danger"
+          onClick={() => void session.signOut(true).then(() => navigate("/login"))}
+        >
+          Sign out all devices
+        </Button>
       </div>
     </main>
   );

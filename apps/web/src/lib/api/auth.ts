@@ -43,11 +43,27 @@ async function sendAuthEmail(path: string, body: unknown): Promise<AuthResult> {
   });
   const payload = (await response.json().catch(() => null)) as {
     data?: { message?: string };
-    error?: { message?: string };
+    error?: { message?: string; code?: string };
   } | null;
   if (!response.ok) {
-    return { ok: false, status: response.status, message: payload?.error?.message ?? "The request failed." };
+    return {
+      ok: false,
+      status: response.status,
+      code: payload?.error?.code,
+      message:
+        payload?.error?.message ??
+        (response.status >= 500
+          ? "The sign-in service is unavailable. Please try again shortly."
+          : "The request failed. Please try again."),
+    };
   }
+  if (!payload?.data)
+    return {
+      ok: false,
+      status: 502,
+      message:
+        "The authentication service returned an unexpected response. Please try again shortly.",
+    };
   return { ok: true, status: response.status, message: payload?.data?.message };
 }
 
