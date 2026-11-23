@@ -54,12 +54,10 @@ export function WorkspaceShell() {
     <div className="workspace-sidebar-content">
       <div className="sidebar-brand">
         <Brand />
-        <span className="technical-label">RN—01</span>
       </div>
       <div className="workspace-selector">
         <span className="workspace-avatar">{session.me?.user.displayName.slice(0, 1) ?? "R"}</span>
         <div className="min-w-0">
-          <p className="technical-label">PERSONAL WORKSPACE</p>
           <p className="truncate text-sm font-medium">
             {session.me?.workspace?.name ?? "Personal workspace"}
           </p>
@@ -139,10 +137,6 @@ export function WorkspaceShell() {
         >
           <Settings className="size-3.5" /> Settings
         </NavLink>
-        <div className="sidebar-status">
-          <span className="status-led" />
-          <span>ROOM FOR YOUR NEXT IDEA</span>
-        </div>
         <Vent />
       </div>
     </div>

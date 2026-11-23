@@ -2,6 +2,7 @@ import Color from "@tiptap/extension-color";
 import Highlight from "@tiptap/extension-highlight";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
+import { Table, TableRow } from "@tiptap/extension-table";
 import TextAlign from "@tiptap/extension-text-align";
 import { FontFamily, FontSize, TextStyle } from "@tiptap/extension-text-style";
 import Underline from "@tiptap/extension-underline";
@@ -34,6 +35,14 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 import { fetchDocument } from "./api";
 import { useDocumentSave } from "./use-document-save";
+import { EditorInsertControls } from "./editor-insert-controls";
+import {
+  DocumentPicture,
+  DocumentTableCell,
+  DocumentTableHeader,
+  TableLimits,
+} from "./editor-insert-extensions";
+import "./editor-inserts.css";
 
 function recoverDocument(pageId: string, snapshot: DocumentSnapshot, editable: boolean) {
   if (!editable) return { document: snapshot.document, migrated: false, staleDraft: false };
@@ -133,6 +142,12 @@ function LoadedDocumentEditor({
         Link.configure({ openOnClick: false, autolink: true, protocols: ["mailto"] }),
         TextAlign.configure({ types: ["heading", "paragraph"] }),
         Placeholder.configure({ placeholder: "Start writing…" }),
+        Table.configure({ resizable: false, renderWrapper: true }),
+        TableRow,
+        DocumentTableCell,
+        DocumentTableHeader,
+        TableLimits,
+        DocumentPicture,
       ],
       content: recovery.document,
       editable: editable && !collection,
@@ -164,6 +179,7 @@ function LoadedDocumentEditor({
   return (
     <div className="docx-editor">
       <Toolbar
+        pageId={pageId}
         editor={editor}
         editable={editable && !collection}
         zoom={zoom}
@@ -261,6 +277,7 @@ function LoadedDocumentEditor({
 }
 
 function Toolbar({
+  pageId,
   editor,
   editable,
   zoom,
@@ -270,6 +287,7 @@ function Toolbar({
   collection,
   saveStatus,
 }: {
+  pageId: string;
   editor: Editor | null;
   editable: boolean;
   zoom: number;
@@ -473,6 +491,7 @@ function Toolbar({
       <ToolbarButton label="Link" pressed={state?.link} disabled={!editable} onClick={setLink}>
         <LinkIcon size={17} />
       </ToolbarButton>
+      <EditorInsertControls editor={editor} editable={editable} pageId={pageId} />
       <ToolbarButton
         label="Block quote"
         pressed={state?.blockquote}

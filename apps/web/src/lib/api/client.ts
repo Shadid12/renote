@@ -19,7 +19,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions<T>): P
     Accept: "application/json",
     "X-Request-Id": requestId,
   });
-  if (options.body !== undefined) headers.set("Content-Type", "application/json");
+  const binaryBody = options.body instanceof Blob ? options.body : undefined;
+  if (options.body !== undefined && !binaryBody) headers.set("Content-Type", "application/json");
+  if (binaryBody?.type) headers.set("Content-Type", binaryBody.type);
   if (options.idempotencyKey) headers.set("Idempotency-Key", options.idempotencyKey);
 
   const init: RequestInit = {
@@ -27,12 +29,10 @@ export async function apiRequest<T>(path: string, options: RequestOptions<T>): P
     credentials: "include",
     headers,
     signal: options.signal,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    body: binaryBody ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
   };
 
-  const response = mocksEnabled
-    ? await mockFetch(path, init)
-    : await fetch(path, init);
+  const response = mocksEnabled ? await mockFetch(path, init) : await fetch(path, init);
 
   if (!response.ok) throw await parseApiError(response);
   const payload: unknown = await response.json();

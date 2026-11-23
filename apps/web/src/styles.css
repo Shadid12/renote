@@ -560,7 +560,7 @@
 /* The application frame is the housing; individual pages are the paper. */
 .workspace-shell {
   display: grid;
-  grid-template-columns: 255px minmax(0, 1fr);
+  grid-template-columns: 208px minmax(0, 1fr);
   min-height: 100dvh;
   padding: 12px;
   gap: 12px;
@@ -575,7 +575,6 @@
   display: flex;
   flex-direction: column;
   gap: 23px;
-  padding: 15px 11px 12px;
   min-height: 100%;
 }
 .sidebar-brand {
@@ -587,38 +586,27 @@
 .sidebar-brand .brand {
   font-size: 26px;
 }
-.sidebar-brand .technical-label {
-  font-size: 8px;
-}
 .workspace-selector {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
-  padding: 12px 10px;
-  background: var(--rn-surface-muted);
-  border: 1px solid var(--rn-line);
-  border-radius: 7px;
-  box-shadow:
-    inset 0 1px 2px #00000006,
-    0 1px 0 var(--rn-highlight);
+  padding: 6px 8px;
 }
-.workspace-selector .technical-label {
-  font-size: 7px;
-  letter-spacing: 0.9px;
-  margin-bottom: 4px;
+.workspace-selector p {
+  font-size: 12px;
+  line-height: 1.4;
 }
 .workspace-avatar {
   display: grid;
   place-items: center;
-  width: 31px;
-  height: 34px;
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
   background: var(--rn-olive);
   color: var(--rn-surface);
   border-radius: 4px;
   font-family: var(--font-serif);
-  font-size: 19px;
-  box-shadow: inset 0 1px 0 var(--rn-highlight);
+  font-size: 14px;
 }
 .sidebar-create {
   display: grid;
@@ -730,20 +718,23 @@
   top: 0;
   z-index: 5;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 3px;
+  gap: 6px 3px;
+  min-width: 0;
+  max-width: 100%;
   min-height: 54px;
   padding: 8px 12px;
   border-bottom: 1px solid #e6e6e8;
   background: #fff;
-  overflow-x: auto;
-  scrollbar-width: thin;
 }
 .docx-toolbar > * {
   flex-shrink: 0;
 }
 .docx-toolbar-group {
   display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   gap: 2px;
 }
@@ -757,10 +748,12 @@
   min-width: 12px;
 }
 .docx-save-status {
+  min-width: 0;
+  max-width: 100%;
   padding: 0 8px;
   color: #74777c;
   font-size: 11px;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .docx-toolbar-button {
   display: grid;
@@ -787,6 +780,7 @@
   background: #e6e6e8;
 }
 .docx-toolbar select {
+  max-width: 100%;
   height: 32px;
   padding: 0 6px;
   border: 0;
@@ -846,10 +840,10 @@
 }
 .docx-page {
   width: 100%;
-  max-width: 960px;
+  max-width: 1200px;
   min-height: 1120px;
   margin: 0 auto;
-  padding: 56px clamp(32px, 7vw, 112px) 80px;
+  padding: 48px clamp(28px, 4vw, 64px) 72px;
   background: #fff;
   color: #1c1c1c;
   box-shadow: 0 1px 8px #00000004;
@@ -1059,7 +1053,7 @@
     font-size: 26px;
   }
   .workspace-shell {
-    grid-template-columns: 225px minmax(0, 1fr);
+    grid-template-columns: 192px minmax(0, 1fr);
     padding: 8px;
     gap: 8px;
   }

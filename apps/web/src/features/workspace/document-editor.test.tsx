@@ -1,11 +1,18 @@
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import userEvent from "@testing-library/user-event";
 import { ApiError } from "../../lib/api/errors";
 import { fetchDocument, saveDocument } from "./api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DocumentEditor } from "./document-editor";
+import { uploadPicture } from "./pictures";
+import { validateDocument } from "../../../../../packages/editor-schema";
 vi.mock("./api", () => ({ fetchDocument: vi.fn(), saveDocument: vi.fn() }));
+vi.mock("./pictures", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./pictures")>()),
+  uploadPicture: vi.fn(),
+}));
 
 function renderEditor(overrides: Partial<Parameters<typeof DocumentEditor>[0]> = {}) {
   const props = {
@@ -32,6 +39,7 @@ function renderEditor(overrides: Partial<Parameters<typeof DocumentEditor>[0]> =
 
 describe("DocumentEditor", () => {
   beforeEach(() => {
+    vi.mocked(uploadPicture).mockReset().mockResolvedValue("picture-asset");
     const items = new Map<string, string>();
     vi.stubGlobal("localStorage", {
       getItem: (key: string) => items.get(key) ?? null,
@@ -108,6 +116,8 @@ describe("DocumentEditor", () => {
       "false",
     );
     expect(screen.getByRole("button", { name: "Bold" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Insert table" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Insert picture" })).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "Font family" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Zoom in" })).toBeEnabled();
   });
@@ -117,6 +127,8 @@ describe("DocumentEditor", () => {
     expect(screen.queryByRole("textbox", { name: "Document content" })).not.toBeInTheDocument();
     expect(screen.getByText("Rows and properties are coming soon.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Download HTML" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Insert table" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Insert picture" })).toBeDisabled();
   });
 
   it("falls back to a blank document when local storage is corrupt", async () => {
@@ -185,7 +197,12 @@ describe("DocumentEditor", () => {
 
   it("preserves a draft and stops autosaving after a revision conflict", async () => {
     vi.mocked(saveDocument).mockRejectedValue(
-      new ApiError({ status: 409, code: "CONFLICT", message: "Changed elsewhere", requestId: "test" }),
+      new ApiError({
+        status: 409,
+        code: "CONFLICT",
+        message: "Changed elsewhere",
+        requestId: "test",
+      }),
     );
     renderEditor();
     const content = await screen.findByRole("textbox", { name: "Document content" });
@@ -205,6 +222,151 @@ describe("DocumentEditor", () => {
     renderEditor();
     expect(await screen.findByText(/document could not be loaded/)).toBeVisible();
     expect(screen.queryByRole("textbox", { name: "Document content" })).not.toBeInTheDocument();
+    expect(saveDocument).not.toHaveBeenCalled();
+  });
+
+  it("inserts a sized table with a header and autosaves server-compatible content", async () => {
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: "Insert table" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Insert table" }));
+    fireEvent.change(dialog.getByRole("spinbutton", { name: "Rows" }), { target: { value: "2" } });
+    fireEvent.change(dialog.getByRole("spinbutton", { name: "Columns" }), {
+      target: { value: "4" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Insert table" }));
+    const table = within(await screen.findByRole("table"));
+    expect(table.getAllByRole("row")).toHaveLength(2);
+    expect(table.getAllByRole("columnheader")).toHaveLength(4);
+    expect(table.getAllByRole("cell")).toHaveLength(4);
+    expect(screen.getByRole("button", { name: "Insert table" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Table options" })).toBeEnabled();
+    await waitFor(() => expect(saveDocument).toHaveBeenCalled(), { timeout: 2000 });
+    const document = vi.mocked(saveDocument).mock.calls.at(-1)![1].document;
+    expect(() => validateDocument(document)).not.toThrow();
+  });
+
+  it("uploads a picture, inserts alt text, and saves an asset reference", async () => {
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: "Insert picture" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Insert picture" }));
+    const file = new File(["picture"], "photo.png", { type: "image/png" });
+    await userEvent.upload(dialog.getByLabelText("Picture file"), file);
+    fireEvent.change(dialog.getByRole("textbox", { name: "Alt text" }), {
+      target: { value: "A mountain" },
+    });
+    // jsdom does not update native file-input validity after a simulated upload.
+    fireEvent.submit(dialog.getByRole("button", { name: "Insert picture" }).closest("form")!);
+    expect(await screen.findByRole("img", { name: "A mountain" })).toHaveAttribute(
+      "src",
+      "/api/v1/assets/picture-asset/content",
+    );
+    expect(uploadPicture).toHaveBeenCalledWith("test-page", file, expect.any(AbortSignal));
+    expect(screen.getByRole("button", { name: "Insert picture" })).toBeEnabled();
+    await waitFor(() => expect(saveDocument).toHaveBeenCalled(), { timeout: 2000 });
+    const document = vi.mocked(saveDocument).mock.calls.at(-1)![1].document;
+    expect(document.content).toContainEqual({
+      type: "image",
+      attrs: { assetId: "picture-asset", alt: "A mountain", caption: "" },
+    });
+    expect(() => validateDocument(document)).not.toThrow();
+  });
+
+  it("adds and deletes table rows and columns from table options", async () => {
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: "Insert table" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Insert table" }),
+    );
+    async function tableAction(name: string) {
+      await userEvent.click(screen.getByRole("button", { name: "Table options" }));
+      await userEvent.click(await screen.findByRole("menuitem", { name }));
+    }
+    await tableAction("Add row below");
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(4);
+    await tableAction("Add column after");
+    expect(within(screen.getByRole("table")).getAllByRole("columnheader")).toHaveLength(4);
+    await tableAction("Delete column");
+    expect(within(screen.getByRole("table")).getAllByRole("columnheader")).toHaveLength(3);
+    await tableAction("Delete row");
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(3);
+    await tableAction("Delete table");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Insert table" })).toBeEnabled();
+  });
+
+  it("keeps the picture form open after an upload error and allows retrying", async () => {
+    vi.mocked(uploadPicture).mockRejectedValueOnce(new Error("Storage quota exceeded."));
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: "Insert picture" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Insert picture" }));
+    await userEvent.upload(
+      dialog.getByLabelText("Picture file"),
+      new File(["image"], "photo.png", { type: "image/png" }),
+    );
+    fireEvent.submit(dialog.getByRole("button", { name: "Insert picture" }).closest("form")!);
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Storage quota exceeded.");
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    fireEvent.submit(dialog.getByRole("button", { name: "Insert picture" }).closest("form")!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(uploadPicture).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not insert a picture when its upload dialog is cancelled", async () => {
+    let resolve!: (assetId: string) => void;
+    vi.mocked(uploadPicture).mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: "Insert picture" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Insert picture" }));
+    await userEvent.upload(
+      dialog.getByLabelText("Picture file"),
+      new File(["image"], "photo.png", { type: "image/png" }),
+    );
+    fireEvent.submit(dialog.getByRole("button", { name: "Insert picture" }).closest("form")!);
+    expect(dialog.getByRole("status")).toHaveTextContent("Uploading picture");
+    fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    await act(async () => resolve("cancelled-asset"));
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(saveDocument).not.toHaveBeenCalled();
+  });
+
+  it("renders saved pictures and tables when reopening a read-only document", async () => {
+    vi.mocked(fetchDocument).mockResolvedValue({
+      document: {
+        type: "doc",
+        content: [
+          { type: "image", attrs: { assetId: "saved-asset", alt: "Saved picture", caption: "" } },
+          {
+            type: "table",
+            content: [
+              {
+                type: "tableRow",
+                content: [
+                  {
+                    type: "tableCell",
+                    content: [
+                      { type: "paragraph", content: [{ type: "text", text: "Saved cell" }] },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      generation: 1,
+      sequence: 2,
+    });
+    renderEditor({ editable: false });
+    expect(await screen.findByRole("img", { name: "Saved picture" })).toHaveAttribute(
+      "src",
+      "/api/v1/assets/saved-asset/content",
+    );
+    expect(screen.getByRole("cell")).toHaveTextContent("Saved cell");
     expect(saveDocument).not.toHaveBeenCalled();
   });
 });

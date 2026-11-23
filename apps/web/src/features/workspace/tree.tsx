@@ -1,10 +1,11 @@
-import type { PageSummary } from "@renote/contracts";
-import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, FileText, Layers, Star } from "lucide-react";
+import type { PageDetail, PageSummary } from "@renote/contracts";
+import { AlertDialog, useToast } from "@renote/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight, FileText, Layers, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useMatch, useNavigate } from "react-router-dom";
 import { queryKeys } from "../../lib/api/query-client";
-import { fetchTree } from "./api";
+import { fetchTree, trashPage } from "./api";
 
 const expandedKey = "renote.expanded";
 
@@ -19,6 +20,28 @@ function readExpanded(): string[] {
 
 export function PageTree({ onNavigate }: { onNavigate?: () => void }) {
   const [expanded, setExpanded] = useState<string[]>(readExpanded);
+  const [pageToTrash, setPageToTrash] = useState<PageSummary | null>(null);
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const activePage = useMatch("/app/pages/:pageId");
+  const toast = useToast();
+  const trash = useMutation({
+    mutationFn: (page: PageSummary) => trashPage(page.id),
+    onSuccess: async (_, page) => {
+      const activeId = activePage?.params.pageId;
+      const active = activeId
+        ? queryClient.getQueryData<PageDetail>(queryKeys.page(activeId))
+        : undefined;
+      setPageToTrash(null);
+      if (activeId === page.id || active?.breadcrumbs.some((item) => item.id === page.id)) {
+        navigate("/app/trash");
+        onNavigate?.();
+      }
+      toast.push("Page moved to trash.");
+      await queryClient.invalidateQueries();
+    },
+    onError: () => toast.push("The page could not be moved to trash. Please try again."),
+  });
   const root = useQuery({
     queryKey: queryKeys.tree(null),
     queryFn: ({ signal }) => fetchTree(null, signal),
@@ -35,18 +58,35 @@ export function PageTree({ onNavigate }: { onNavigate?: () => void }) {
   if (root.isLoading) return <p className="px-2 text-sm text-ink-muted">Loading pages…</p>;
   if (root.isError) return <p className="px-2 text-sm text-danger">Pages could not be loaded.</p>;
   return (
-    <ul className="space-y-0.5" aria-label="Private pages">
-      {root.data?.map((page) => (
-        <TreeNode
-          key={page.id}
-          page={page}
-          expanded={expanded}
-          onToggle={toggle}
-          depth={0}
-          onNavigate={onNavigate}
-        />
-      ))}
-    </ul>
+    <>
+      <ul className="space-y-0.5" aria-label="Private pages">
+        {root.data?.map((page) => (
+          <TreeNode
+            key={page.id}
+            page={page}
+            expanded={expanded}
+            onToggle={toggle}
+            depth={0}
+            onNavigate={onNavigate}
+            onTrash={setPageToTrash}
+          />
+        ))}
+      </ul>
+      <AlertDialog
+        open={Boolean(pageToTrash)}
+        onOpenChange={(open) => {
+          if (!open && !trash.isPending) setPageToTrash(null);
+        }}
+        title={`Move "${pageToTrash?.title || "Untitled"}" to trash?`}
+        description="The page and its descendants stay recoverable for 30 days. Guests lose access immediately."
+        confirmLabel="Move to trash"
+        pending={trash.isPending}
+        destructive
+        onConfirm={() => {
+          if (pageToTrash && !trash.isPending) trash.mutate(pageToTrash);
+        }}
+      />
+    </>
   );
 }
 
@@ -56,12 +96,14 @@ function TreeNode({
   onToggle,
   depth,
   onNavigate,
+  onTrash,
 }: {
   page: PageSummary;
   expanded: string[];
   onToggle: (id: string) => void;
   depth: number;
   onNavigate?: () => void;
+  onTrash: (page: PageSummary) => void;
 }) {
   const open = expanded.includes(page.id);
   const children = useQuery({
@@ -100,6 +142,17 @@ function TreeNode({
           <span className="truncate">{page.title || "Untitled"}</span>
           {page.favorite ? <Star className="ml-auto size-3" aria-label="Favorite" /> : null}
         </NavLink>
+        {page.capabilities.canTrash ? (
+          <button
+            type="button"
+            className="shrink-0 rounded-md p-1.5 text-ink-muted hover:bg-surface-muted hover:text-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+            aria-label={`Delete ${page.title || "Untitled"}`}
+            title="Move to trash"
+            onClick={() => onTrash(page)}
+          >
+            <Trash2 className="size-3.5" />
+          </button>
+        ) : null}
       </div>
       {open && children.data ? (
         <ul>
@@ -111,6 +164,7 @@ function TreeNode({
               onToggle={onToggle}
               depth={depth + 1}
               onNavigate={onNavigate}
+              onTrash={onTrash}
             />
           ))}
         </ul>
