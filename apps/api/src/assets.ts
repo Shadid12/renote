@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AppContext } from './context';
 import { access,requireEdit,requireOwner } from '../../../packages/permissions';
 import { fail,id,now,one,stmt } from './util';
+import { audioRange,recordingMediaType } from './audio';
 export interface Asset {id:string;workspace_id:string;page_id:string;object_key:string;filename:string;media_type:string;size:number;state:string;expires_at:number}
 export const assets=new Hono<AppContext>();
 assets.post('/pages/:pageId/assets',async c=>{
@@ -29,6 +30,11 @@ assets.put('/assets/:assetId/content',async c=>{
   else if(sig[0]===255&&sig[1]===216&&sig[2]===255)type='image/jpeg';
   else if(ascii.startsWith('GIF87a')||ascii.startsWith('GIF89a'))type='image/gif';
   else if(ascii.startsWith('RIFF')&&ascii.slice(8,12)==='WEBP')type='image/webp';
+  if(f.media_type.startsWith('audio/')) {
+    const audioType=recordingMediaType(data,f.media_type);
+    if(!audioType)fail(422,'VALIDATION_ERROR','Unsupported or invalid audio recording.');
+    type=audioType;
+  }
   await c.env.FILES.put(f.object_key,data,{httpMetadata:{contentType:type}});
   await stmt(c.env.DB,"UPDATE assets SET state='uploaded',media_type=? WHERE id=?",type,f.id).run();
   return c.json({data:{id:f.id,state:'uploaded'}});
@@ -40,8 +46,14 @@ assets.post('/assets/:assetId/finalize',async c=>{
 });
 assets.get('/assets/:assetId/content',async c=>{
   const f=await one<Asset>(c.env.DB,"SELECT * FROM assets WHERE id=? AND state='ready'",c.req.param('assetId'));if(!f)fail(404,'NOT_FOUND','Asset unavailable.');await access(c.env,c.get('actor'),f.page_id);
-  const object=await c.env.FILES.get(f.object_key);if(!object)fail(404,'NOT_FOUND','Asset unavailable.');
-  return new Response(object.body,{headers:{'Content-Type':f.media_type,'Content-Length':String(object.size),'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Content-Disposition':`${f.media_type.startsWith('image/')?'inline':'attachment'}; filename*=UTF-8''${encodeURIComponent(f.filename)}`}});
+  const audio=f.media_type.startsWith('audio/'),requested=audio?c.req.header('Range'):undefined;
+  const range=requested?audioRange(requested,f.size):undefined;
+  if(requested&&!range)return new Response(null,{status:416,headers:{'Content-Range':`bytes */${f.size}`,'Cache-Control':'private, no-store'}});
+  const object=await c.env.FILES.get(f.object_key,range?{range}:undefined);if(!object)fail(404,'NOT_FOUND','Asset unavailable.');
+  const headers=new Headers({'Content-Type':f.media_type,'Content-Length':String(range?range.length:object.size),'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Content-Disposition':`${f.media_type.startsWith('image/')||audio?'inline':'attachment'}; filename*=UTF-8''${encodeURIComponent(f.filename)}`});
+  if(audio)headers.set('Accept-Ranges','bytes');
+  if(range)headers.set('Content-Range',`bytes ${range.offset}-${range.offset+range.length-1}/${object.size}`);
+  return new Response(object.body,{status:range?206:200,headers});
 });
 assets.delete('/assets/:assetId',async c=>{
   const f=await one<Asset>(c.env.DB,'SELECT * FROM assets WHERE id=?',c.req.param('assetId'));if(!f)fail(404,'NOT_FOUND','Asset unavailable.');const a=await access(c.env,c.get('actor'),f.page_id);requireEdit(a.role);

@@ -69,3 +69,18 @@ export const inviteResponseSchema = z.object({
 });
 
 export const okSchema = z.object({ ok: z.boolean() });
+
+export const invitationLookupSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  role: shareRoleSchema,
+  expiresAt: z.string(),
+  matchesEmail: z.boolean().optional(),
+});
+
+export type InvitationLookup = z.infer<typeof invitationLookupSchema>;
+
+export const invitationAcceptSchema = z.object({
+  pageId: z.string(),
+  state: z.literal("accepted"),
+});

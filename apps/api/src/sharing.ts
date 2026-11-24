@@ -31,7 +31,8 @@ sharing.get('/invitations/lookup',async c=>{
   const token=c.req.query('token')??'',inv=await one<Invitation>(c.env.DB,'SELECT * FROM invitations WHERE digest=?',await hash(token));
   if(!inv||inv.state!=='pending'||inv.expires_at<now())fail(404,'NOT_FOUND','Invitation unavailable.');
   const page=await one<{title:string}>(c.env.DB,'SELECT title FROM pages WHERE id=?',inv.page_id);
-  return c.json({data:{id:inv.id,title:page?.title??'Untitled',role:inv.role,expiresAt:iso(inv.expires_at),matchesEmail:inv.email===c.get('actor').email.toLowerCase()}});
+  const actor=c.get('actor');
+  return c.json({data:{id:inv.id,title:page?.title??'Untitled',role:inv.role,expiresAt:iso(inv.expires_at),...(actor?{matchesEmail:inv.email===actor.email.toLowerCase()}:{})}});
 });
 sharing.post('/invitations/accept',async c=>{
   const a=c.get('actor'),b=z.object({token:z.string().min(1).max(200)}).parse(await c.req.json()),inv=await one<Invitation>(c.env.DB,'SELECT * FROM invitations WHERE digest=?',await hash(b.token));

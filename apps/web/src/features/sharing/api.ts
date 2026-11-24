@@ -1,5 +1,7 @@
 import {
   accessSchema,
+  invitationAcceptSchema,
+  invitationLookupSchema,
   invitationSchema,
   inviteResponseSchema,
   okSchema,
@@ -62,4 +64,20 @@ export function removeGrant(pageId: string, userId: string) {
     method: "DELETE",
     schema: okResponse,
   });
+}
+
+export function lookupInvitation(token: string, signal?: AbortSignal) {
+  return apiRequest(`/api/v1/invitations/lookup?token=${encodeURIComponent(token)}`, {
+    schema: successEnvelopeSchema(invitationLookupSchema),
+    signal,
+  }).then((result) => result.data);
+}
+
+export function acceptInvitation(token: string) {
+  return apiRequest("/api/v1/invitations/accept", {
+    method: "POST",
+    body: { token },
+    schema: successEnvelopeSchema(invitationAcceptSchema),
+    idempotencyKey: `accept:${token}`,
+  }).then((result) => result.data);
 }

@@ -36,8 +36,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import { fetchDocument } from "./api";
 import { useDocumentSave } from "./use-document-save";
 import { EditorInsertControls } from "./editor-insert-controls";
+import { AudioRecorder } from "./audio-recorder";
 import {
   DocumentPicture,
+  DocumentAudio,
   DocumentTableCell,
   DocumentTableHeader,
   TableLimits,
@@ -148,6 +150,7 @@ function LoadedDocumentEditor({
         DocumentTableHeader,
         TableLimits,
         DocumentPicture,
+        DocumentAudio,
       ],
       content: recovery.document,
       editable: editable && !collection,
@@ -492,6 +495,7 @@ function Toolbar({
         <LinkIcon size={17} />
       </ToolbarButton>
       <EditorInsertControls editor={editor} editable={editable} pageId={pageId} />
+      <AudioRecorder editor={editor} editable={editable} pageId={pageId} />
       <ToolbarButton
         label="Block quote"
         pressed={state?.blockquote}

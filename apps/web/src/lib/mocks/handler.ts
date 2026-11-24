@@ -369,6 +369,33 @@ export async function mockFetch(path: string, init: RequestInit = {}): Promise<R
     );
   }
 
+  if (url.pathname === "/api/v1/invitations/lookup" && method === "GET") {
+    const invitation = state.invitations.find((item) => item.state === "pending");
+    if (!invitation || !url.searchParams.get("token")) return fail(404, "NOT_FOUND", "Invitation unavailable.");
+    const page = state.pages.get(invitation.pageId);
+    return envelope({
+      id: invitation.id,
+      title: page?.title ?? "Untitled",
+      role: invitation.role,
+      expiresAt: invitation.expiresAt,
+      matchesEmail: !state.account || state.account.email === invitation.email,
+    });
+  }
+
+  if (url.pathname === "/api/v1/invitations/accept" && method === "POST") {
+    const denied = requireSession();
+    if (denied) return denied;
+    const body = JSON.parse(String(init.body ?? "{}")) as { token?: string };
+    const invitation = state.invitations.find((item) => item.state === "pending");
+    if (!invitation || !body.token) return fail(404, "NOT_FOUND", "Invitation unavailable.");
+    if (state.account && state.account.email !== invitation.email) {
+      return fail(404, "NOT_FOUND", "Invitation unavailable for this account.");
+    }
+    invitation.state = "accepted";
+    if (!state.sharedIds.includes(invitation.pageId)) state.sharedIds.push(invitation.pageId);
+    return envelope({ pageId: invitation.pageId, state: "accepted" });
+  }
+
   const invitationAction = url.pathname.match(/^\/api\/v1\/invitations\/([^/]+)(?:\/(resend))?$/);
   if (invitationAction && (method === "DELETE" || method === "POST")) {
     const denied = requireSession();

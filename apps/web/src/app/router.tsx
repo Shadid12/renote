@@ -16,6 +16,7 @@ import { TrashPage } from "../features/workspace/trash-page";
 import { rememberReturnTo } from "../lib/return-to";
 import { useSession } from "../lib/session";
 import { LandingPage } from "../features/landing/page";
+import { InvitePage } from "../features/sharing/invite-page";
 
 function ProtectedRoute() {
   const session = useSession();
@@ -79,6 +80,7 @@ export const router = createBrowserRouter([
   { path: "/verify-email", element: <VerifyEmailPage /> },
   { path: "/forgot-password", element: <ForgotPasswordPage /> },
   { path: "/reset-password", element: <ResetPasswordPage /> },
+  { path: "/invite/:token", element: <InvitePage /> },
   {
     element: <ProtectedRoute />,
     children: [

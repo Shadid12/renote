@@ -7,12 +7,44 @@ import { fetchDocument, saveDocument } from "./api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DocumentEditor } from "./document-editor";
 import { uploadPicture } from "./pictures";
+import { uploadRecording } from "./audio";
 import { validateDocument } from "../../../../../packages/editor-schema";
 vi.mock("./api", () => ({ fetchDocument: vi.fn(), saveDocument: vi.fn() }));
 vi.mock("./pictures", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./pictures")>()),
   uploadPicture: vi.fn(),
 }));
+vi.mock("./audio", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./audio")>()),
+  uploadRecording: vi.fn(),
+}));
+
+class FakeMediaRecorder {
+  static isTypeSupported = () => true;
+  static latest: FakeMediaRecorder;
+  state = "inactive";
+  mimeType = "audio/webm;codecs=opus";
+  ondataavailable?: (event: { data: Blob }) => void;
+  onstop?: () => void;
+  onerror?: () => void;
+  constructor() {
+    FakeMediaRecorder.latest = this;
+  }
+  start() {
+    this.state = "recording";
+  }
+  pause() {
+    this.state = "paused";
+  }
+  resume() {
+    this.state = "recording";
+  }
+  stop() {
+    this.state = "inactive";
+    this.ondataavailable?.({ data: new Blob(["recorded audio"], { type: this.mimeType }) });
+    this.onstop?.();
+  }
+}
 
 function renderEditor(overrides: Partial<Parameters<typeof DocumentEditor>[0]> = {}) {
   const props = {
@@ -40,6 +72,7 @@ function renderEditor(overrides: Partial<Parameters<typeof DocumentEditor>[0]> =
 describe("DocumentEditor", () => {
   beforeEach(() => {
     vi.mocked(uploadPicture).mockReset().mockResolvedValue("picture-asset");
+    vi.mocked(uploadRecording).mockReset().mockResolvedValue("audio-asset");
     const items = new Map<string, string>();
     vi.stubGlobal("localStorage", {
       getItem: (key: string) => items.get(key) ?? null,
@@ -118,6 +151,7 @@ describe("DocumentEditor", () => {
     expect(screen.getByRole("button", { name: "Bold" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Insert table" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Insert picture" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Record audio" })).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "Font family" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Zoom in" })).toBeEnabled();
   });
@@ -129,6 +163,7 @@ describe("DocumentEditor", () => {
     expect(screen.getByRole("button", { name: "Download HTML" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Insert table" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Insert picture" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Record audio" })).toBeDisabled();
   });
 
   it("falls back to a blank document when local storage is corrupt", async () => {
@@ -367,6 +402,180 @@ describe("DocumentEditor", () => {
       "/api/v1/assets/saved-asset/content",
     );
     expect(screen.getByRole("cell")).toHaveTextContent("Saved cell");
+    expect(saveDocument).not.toHaveBeenCalled();
+  });
+
+  function mockMicrophone() {
+    const stop = vi.fn();
+    const input = { getTracks: () => [{ stop }] };
+    const getUserMedia = vi.fn().mockResolvedValue(input);
+    vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
+    vi.stubGlobal(
+      "navigator",
+      new Proxy(navigator, {
+        get: (target, key) =>
+          key === "mediaDevices" ? { getUserMedia } : Reflect.get(target, key),
+      }),
+    );
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static override createObjectURL = vi.fn(() => "blob:recording-preview");
+        static override revokeObjectURL = vi.fn();
+      },
+    );
+    return { stop, input, getUserMedia };
+  }
+
+  it("records, pauses, previews, and autosaves a playable audio block", async () => {
+    const microphone = mockMicrophone();
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: "Record audio" }));
+    expect(microphone.getUserMedia).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Pause" }));
+    expect(FakeMediaRecorder.latest.state).toBe("paused");
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    expect(FakeMediaRecorder.latest.state).toBe("recording");
+    fireEvent.click(screen.getByRole("button", { name: "Stop recording" }));
+    expect(microphone.stop).toHaveBeenCalled();
+    expect(screen.getByLabelText("Recording preview")).toHaveAttribute("controls");
+    expect(uploadRecording).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Add to note" }));
+    expect(await screen.findByLabelText("Audio recording")).toHaveAttribute(
+      "src",
+      "/api/v1/assets/audio-asset/content",
+    );
+    await waitFor(() => expect(saveDocument).toHaveBeenCalled(), { timeout: 2000 });
+    const document = vi.mocked(saveDocument).mock.calls.at(-1)![1].document;
+    expect(document.content).toContainEqual({
+      type: "audio",
+      attrs: { assetId: "audio-asset", title: "Audio recording", duration: expect.any(Number) },
+    });
+    expect(() => validateDocument(document)).not.toThrow();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:recording-preview");
+  });
+
+  it("keeps recorded audio for retry after upload fails", async () => {
+    mockMicrophone();
+    vi.mocked(uploadRecording).mockRejectedValueOnce(new Error("Storage quota exceeded."));
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: "Record audio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Stop recording" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to note" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Storage quota exceeded.");
+    expect(screen.getByLabelText("Recording preview")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add to note" }));
+    expect(await screen.findByLabelText("Audio recording")).toBeInTheDocument();
+  });
+
+  it("handles microphone denial without changing the note", async () => {
+    const { getUserMedia } = mockMicrophone();
+    getUserMedia.mockRejectedValue(new DOMException("Denied", "NotAllowedError"));
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: "Record audio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Microphone access was denied");
+    expect(screen.getByRole("button", { name: "Start recording" })).toBeEnabled();
+    expect(saveDocument).not.toHaveBeenCalled();
+  });
+
+  it("stops a microphone granted after its dialog was closed", async () => {
+    const { getUserMedia, input, stop } = mockMicrophone();
+    let resolve!: (value: typeof input) => void;
+    getUserMedia.mockReturnValue(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: "Record audio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    await act(async () => resolve(input));
+    expect(stop).toHaveBeenCalled();
+    expect(uploadRecording).not.toHaveBeenCalled();
+  });
+
+  it("stops recording when navigating away", async () => {
+    const { stop } = mockMicrophone();
+    const { unmount } = renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: "Record audio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    await screen.findByRole("button", { name: "Stop recording" });
+    unmount();
+    expect(stop).toHaveBeenCalled();
+    expect(FakeMediaRecorder.latest.state).toBe("inactive");
+    expect(uploadRecording).not.toHaveBeenCalled();
+  });
+
+  it("discards a stopped preview without uploading or changing the note", async () => {
+    mockMicrophone();
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: "Record audio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Stop recording" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:recording-preview");
+    expect(uploadRecording).not.toHaveBeenCalled();
+    expect(saveDocument).not.toHaveBeenCalled();
+  });
+
+  it("does not insert a recording after its pending upload is cancelled", async () => {
+    mockMicrophone();
+    let resolve!: (assetId: string) => void;
+    vi.mocked(uploadRecording).mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: "Record audio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Stop recording" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to note" }));
+    const signal = vi.mocked(uploadRecording).mock.calls[0]![2]!;
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(signal.aborted).toBe(true);
+    await act(async () => resolve("cancelled-audio"));
+    expect(screen.queryByLabelText("Audio recording")).not.toBeInTheDocument();
+    expect(saveDocument).not.toHaveBeenCalled();
+  });
+
+  it("explains when microphone recording is not supported", async () => {
+    vi.stubGlobal("MediaRecorder", undefined);
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: "Record audio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Audio recording is not supported here",
+    );
+    expect(saveDocument).not.toHaveBeenCalled();
+  });
+
+  it("reopens saved recordings in a read-only note", async () => {
+    vi.mocked(fetchDocument).mockResolvedValue({
+      document: {
+        type: "doc",
+        content: [
+          {
+            type: "audio",
+            attrs: { assetId: "saved-audio", title: "Audio recording", duration: 90 },
+          },
+        ],
+      },
+      generation: 1,
+      sequence: 2,
+    });
+    renderEditor({ editable: false });
+    expect(await screen.findByLabelText("Audio recording")).toHaveAttribute(
+      "src",
+      "/api/v1/assets/saved-audio/content",
+    );
+    expect(screen.getByText("Audio recording · 1:30")).toBeVisible();
+    expect(screen.getByLabelText("Audio recording")).toHaveAttribute("controls");
     expect(saveDocument).not.toHaveBeenCalled();
   });
 });

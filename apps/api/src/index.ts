@@ -35,7 +35,7 @@ app.onError((error,c)=>{
   return Response.json({error:{code:known?error.code:'DEPENDENCY_UNAVAILABLE',message:known?error.message:'The service is temporarily unavailable.',details:known?error.details:undefined,requestId:c.get('requestId')}},{status:known?error.status:503,headers:{'Cache-Control':'private, no-store'}});
 });
 app.all('/api/auth/*',c=>auth(c.env).handler(c.req.raw));
-app.get('/api/v1/invitations/lookup',async c=>{
+app.get('/api/v1/invitations/lookup',async c=>{ // public: the email link is opened before sign-in. Accept stays authenticated.
   await rate(c.env.DB,`invitation-lookup:${c.req.header('CF-Connecting-IP')??'unknown'}`,60,60);
   const token=c.req.query('token')??'';if(token.length>200)fail(404,'NOT_FOUND','Invitation unavailable.');
   const inv=await one<{id:string;page_id:string;role:string;expires_at:number;inviter_id:string}>(c.env.DB,"SELECT id,page_id,role,expires_at,inviter_id FROM invitations WHERE digest=? AND state='pending' AND expires_at>?",await hash(token),now());
