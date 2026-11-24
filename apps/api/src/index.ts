@@ -34,6 +34,7 @@ app.onError((error,c)=>{
   if(!known) console.error(JSON.stringify({event:'request_failed',requestId:c.get('requestId'),name:error.name,...(c.env.ENVIRONMENT==='test'?{message:error.message}:{})}));
   return Response.json({error:{code:known?error.code:'DEPENDENCY_UNAVAILABLE',message:known?error.message:'The service is temporarily unavailable.',details:known?error.details:undefined,requestId:c.get('requestId')}},{status:known?error.status:503,headers:{'Cache-Control':'private, no-store'}});
 });
+app.get('/',c=>c.redirect(new URL('/',c.env.APP_ORIGIN).href,302));
 app.all('/api/auth/*',c=>auth(c.env).handler(c.req.raw));
 app.get('/api/v1/invitations/lookup',async c=>{ // public: the email link is opened before sign-in. Accept stays authenticated.
   await rate(c.env.DB,`invitation-lookup:${c.req.header('CF-Connecting-IP')??'unknown'}`,60,60);
