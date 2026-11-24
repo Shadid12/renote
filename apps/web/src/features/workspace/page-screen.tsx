@@ -18,6 +18,7 @@ import { isApiError } from "../../lib/api/errors";
 import { queryKeys } from "../../lib/api/query-client";
 import { useToast } from "@renote/ui";
 import { ArrowUpRight, FileText, Layers, MoreHorizontal } from "lucide-react";
+import { ShareButton } from "../sharing/share-dialog";
 import { DocumentEditor } from "./document-editor";
 import {
   createPage,
@@ -132,7 +133,9 @@ function PageScreen({ page }: { page: PageDetail }) {
   });
 
   const pageActions = (
-    <DropdownMenu>
+    <>
+      <ShareButton page={page} />
+      <DropdownMenu>
       <DropdownMenuTrigger className="docx-toolbar-button" aria-label="Page" title="Page actions">
         <MoreHorizontal size={19} />
       </DropdownMenuTrigger>
@@ -197,6 +200,7 @@ function PageScreen({ page }: { page: PageDetail }) {
         ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
+    </>
   );
 
   return (

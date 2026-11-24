@@ -298,6 +298,113 @@ export async function mockFetch(path: string, init: RequestInit = {}): Promise<R
     return envelope(page);
   }
 
+  const accessMatch = url.pathname.match(/^\/api\/v1\/pages\/([^/]+)\/access$/);
+  if (accessMatch && method === "GET") {
+    const denied = requireSession();
+    if (denied) return denied;
+    const page = state.pages.get(accessMatch[1]!);
+    if (!page || !visiblePage(page.id)) return fail(404, "NOT_FOUND", "That page is not available.");
+    const owner = page.capabilities.canShare;
+    const chain = [page.id, ...page.breadcrumbs.map((crumb) => crumb.id)];
+    const grants = owner
+      ? state.grants
+          .filter((grant) => chain.includes(grant.pageId))
+          .map((grant) => ({
+            sourcePageId: grant.pageId,
+            sourceTitle: state.pages.get(grant.pageId)?.title ?? "Untitled",
+            userId: grant.userId,
+            role: grant.role,
+            displayName: grant.displayName,
+            source: grant.pageId === page.id ? ("direct" as const) : ("inherited" as const),
+          }))
+      : [];
+    return envelope({ capabilities: page.capabilities, grants });
+  }
+
+  const invitationsMatch = url.pathname.match(/^\/api\/v1\/pages\/([^/]+)\/invitations$/);
+  if (invitationsMatch && method === "GET") {
+    const denied = requireSession();
+    if (denied) return denied;
+    const page = state.pages.get(invitationsMatch[1]!);
+    if (!page || !visiblePage(page.id)) return fail(404, "NOT_FOUND", "That page is not available.");
+    if (!page.capabilities.canShare) return fail(403, "FORBIDDEN", "Only the workspace owner can manage sharing.");
+    return envelope(
+      state.invitations
+        .filter((invitation) => invitation.pageId === page.id)
+        .map((invitation) => ({
+          id: invitation.id,
+          pageId: invitation.pageId,
+          email: invitation.email,
+          role: invitation.role,
+          state: invitation.state,
+          expiresAt: invitation.expiresAt,
+        })),
+    );
+  }
+
+  if (invitationsMatch && method === "POST") {
+    const denied = requireSession();
+    if (denied) return denied;
+    const page = state.pages.get(invitationsMatch[1]!);
+    if (!page || !visiblePage(page.id)) return fail(404, "NOT_FOUND", "That page is not available.");
+    if (!page.capabilities.canShare) return fail(403, "FORBIDDEN", "Only the workspace owner can invite people.");
+    if (page.kind === "database_row") return fail(422, "VALIDATION_ERROR", "Share the database instead.");
+    const body = JSON.parse(String(init.body ?? "{}")) as { email?: string; role?: "viewer" | "editor" };
+    const email = body.email?.trim().toLowerCase() ?? "";
+    if (!email.includes("@") || (body.role !== "viewer" && body.role !== "editor")) {
+      return fail(422, "VALIDATION_ERROR", "Enter an email and a role.");
+    }
+    const invitation = {
+      id: `inv_${crypto.randomUUID().slice(0, 8)}`,
+      pageId: page.id,
+      email,
+      role: body.role,
+      state: "pending" as const,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    };
+    state.invitations.unshift(invitation);
+    return new Response(
+      JSON.stringify({ data: { id: invitation.id, state: "pending", expiresAt: invitation.expiresAt } }),
+      { status: 201, headers: { "Content-Type": "application/json" } },
+    );
+  }
+
+  const invitationAction = url.pathname.match(/^\/api\/v1\/invitations\/([^/]+)(?:\/(resend))?$/);
+  if (invitationAction && (method === "DELETE" || method === "POST")) {
+    const denied = requireSession();
+    if (denied) return denied;
+    const invitation = state.invitations.find((item) => item.id === invitationAction[1]);
+    if (!invitation) return fail(404, "NOT_FOUND", "Invitation unavailable.");
+    const page = state.pages.get(invitation.pageId);
+    if (!page?.capabilities.canShare) return fail(403, "FORBIDDEN", "Only the workspace owner can manage invitations.");
+    if (invitation.state === "accepted") return fail(409, "CONFLICT", "Manage the accepted grant instead.");
+    if (method === "DELETE") invitation.state = "revoked";
+    else {
+      invitation.state = "pending";
+      invitation.expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    }
+    return envelope({ ok: true });
+  }
+
+  const grantMatch = url.pathname.match(/^\/api\/v1\/pages\/([^/]+)\/grants\/([^/]+)$/);
+  if (grantMatch && (method === "PATCH" || method === "DELETE")) {
+    const denied = requireSession();
+    if (denied) return denied;
+    const page = state.pages.get(grantMatch[1]!);
+    if (!page || !visiblePage(page.id)) return fail(404, "NOT_FOUND", "That page is not available.");
+    if (!page.capabilities.canShare) return fail(403, "FORBIDDEN", "Only the workspace owner can manage grants.");
+    if (page.kind === "database_row") return fail(422, "VALIDATION_ERROR", "Rows inherit access.");
+    const index = state.grants.findIndex((grant) => grant.pageId === page.id && grant.userId === grantMatch[2]);
+    if (index < 0) return fail(404, "NOT_FOUND", "That grant is not on this page.");
+    if (method === "DELETE") state.grants.splice(index, 1);
+    else {
+      const body = JSON.parse(String(init.body ?? "{}")) as { role?: "viewer" | "editor" };
+      if (body.role !== "viewer" && body.role !== "editor") return fail(422, "VALIDATION_ERROR", "Choose viewer or editor.");
+      state.grants[index]!.role = body.role;
+    }
+    return envelope({ ok: true });
+  }
+
   const purgeMatch = url.pathname.match(/^\/api\/v1\/pages\/([^/]+)$/);
   if (purgeMatch && method === "DELETE") {
     const page = state.pages.get(purgeMatch[1]!);

@@ -755,6 +755,22 @@
   font-size: 11px;
   overflow-wrap: anywhere;
 }
+.docx-share-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin-right: 4px;
+  padding: 0 10px;
+  border-radius: 4px;
+  background: #171719;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+}
+.docx-share-button:hover {
+  background: #2c2c30;
+}
 .docx-toolbar-button {
   display: grid;
   place-items: center;

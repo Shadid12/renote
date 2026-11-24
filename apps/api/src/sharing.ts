@@ -10,13 +10,13 @@ const invite=z.object({email:z.string().trim().email().transform(s=>s.toLowerCas
 interface Invitation {id:string;page_id:string;email:string;role:'viewer'|'editor';state:string;expires_at:number;accepted_by:string|null;inviter_id:string}
 sharing.get('/pages/:pageId/access',async c=>{
   const a=c.get('actor'),f=await access(c.env,a,c.req.param('pageId'));
-  const grants=f.role==='owner'?await rows(c.env.DB,`SELECT g.page_id AS sourcePageId,g.user_id AS userId,g.role,u.name AS displayName FROM grants g JOIN user u ON u.id=g.user_id WHERE g.page_id IN (${f.chain.map(()=>'?').join(',')})`,...f.chain.map(p=>p.id)):[];
+  const grants=f.role==='owner'?await rows(c.env.DB,`SELECT g.page_id AS sourcePageId,p.title AS sourceTitle,g.user_id AS userId,g.role,u.name AS displayName,CASE WHEN g.page_id=? THEN 'direct' ELSE 'inherited' END AS source FROM grants g JOIN user u ON u.id=g.user_id JOIN pages p ON p.id=g.page_id WHERE g.page_id IN (${f.chain.map(()=>'?').join(',')})`,c.req.param('pageId'),...f.chain.map(p=>p.id)):[];
   return c.json({data:{capabilities:capabilities(f.role,f.page.kind),grants}});
 });
 sharing.get('/pages/:pageId/invitations',async c=>{
   const p=c.req.param('pageId'),f=await access(c.env,c.get('actor'),p);requireOwner(f.role);
   const result=await rows<Invitation>(c.env.DB,'SELECT id,page_id,email,role,state,expires_at,accepted_by,inviter_id FROM invitations WHERE page_id=? ORDER BY created_at DESC LIMIT 100',p);
-  return c.json({data:result.map(x=>({...x,state:x.state==='pending'&&x.expires_at<now()?'expired':x.state,expiresAt:iso(x.expires_at)}))});
+  return c.json({data:result.map(x=>({id:x.id,pageId:x.page_id,email:x.email,role:x.role,state:x.state==='pending'&&x.expires_at<now()?'expired':x.state,expiresAt:iso(x.expires_at)}))});
 });
 sharing.post('/pages/:pageId/invitations',async c=>{
   const a=c.get('actor'),p=c.req.param('pageId'),b=invite.parse(await c.req.json()),f=await access(c.env,a,p);requireOwner(f.role);

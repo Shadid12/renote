@@ -152,6 +152,24 @@ export function createState(scenario: Scenario = "owner"): MockState {
     ]),
     verificationTokens: new Map([["valid-verify", { email: account.email, consumed: false }]]),
     resendAvailableAt: 0,
+    grants: [
+      {
+        pageId: "page_research",
+        userId: "user_guest",
+        displayName: "Grace Hopper",
+        role: "editor",
+      },
+    ],
+    invitations: [
+      {
+        id: "inv_pending",
+        pageId: "page_research",
+        email: "guest@example.com",
+        role: "viewer",
+        state: "pending",
+        expiresAt: new Date(Date.now() + 6 * 24 * 60 * 60 * 1000).toISOString(),
+      },
+    ],
   };
 
   if (scenario === "large-database") {

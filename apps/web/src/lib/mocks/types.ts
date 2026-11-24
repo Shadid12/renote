@@ -38,6 +38,24 @@ export interface MockState {
   resetTokens: Map<string, { email: string; consumed: boolean }>;
   verificationTokens: Map<string, { email: string; consumed: boolean }>;
   resendAvailableAt: number;
+  grants: MockGrant[];
+  invitations: MockInvitation[];
+}
+
+export interface MockGrant {
+  pageId: string;
+  userId: string;
+  displayName: string;
+  role: "viewer" | "editor";
+}
+
+export interface MockInvitation {
+  id: string;
+  pageId: string;
+  email: string;
+  role: "viewer" | "editor";
+  state: "pending" | "accepted" | "expired" | "revoked";
+  expiresAt: string;
 }
 
 export type { PageSummary };

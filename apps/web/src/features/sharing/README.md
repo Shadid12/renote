@@ -1,1 +1,1 @@
-Sharing UI starts in FE-12. Invitation return paths already use the shared auth destination helper.
+Sharing lives on the page toolbar. Owners invite by email, review direct and inherited grants, and resend or revoke invitations. Copying a page link does not grant access. Database rows inherit the database and do not have their own grants.
