@@ -8,8 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DocumentEditor } from "./document-editor";
 import { uploadPicture } from "./pictures";
 import { uploadRecording } from "./audio";
+import { downloadDocumentZip } from "./document-export";
 import { validateDocument } from "../../../../../packages/editor-schema";
 vi.mock("./api", () => ({ fetchDocument: vi.fn(), saveDocument: vi.fn() }));
+vi.mock("./document-export", () => ({ downloadDocumentZip: vi.fn() }));
 vi.mock("./pictures", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./pictures")>()),
   uploadPicture: vi.fn(),
@@ -71,6 +73,7 @@ function renderEditor(overrides: Partial<Parameters<typeof DocumentEditor>[0]> =
 
 describe("DocumentEditor", () => {
   beforeEach(() => {
+    vi.mocked(downloadDocumentZip).mockReset().mockResolvedValue(undefined);
     vi.mocked(uploadPicture).mockReset().mockResolvedValue("picture-asset");
     vi.mocked(uploadRecording).mockReset().mockResolvedValue("audio-asset");
     const items = new Map<string, string>();
@@ -160,10 +163,51 @@ describe("DocumentEditor", () => {
     renderEditor({ collection: true });
     expect(screen.queryByRole("textbox", { name: "Document content" })).not.toBeInTheDocument();
     expect(screen.getByText("Rows and properties are coming soon.")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Download HTML" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Download ZIP" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Insert table" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Insert picture" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Record audio" })).toBeDisabled();
+  });
+
+  it("allows ZIP export for read-only pages", async () => {
+    renderEditor({ editable: false });
+    fireEvent.click(await screen.findByRole("button", { name: "Download ZIP" }));
+    await waitFor(() => expect(downloadDocumentZip).toHaveBeenCalledWith("My document", "<p></p>"));
+    expect(saveDocument).not.toHaveBeenCalled();
+  });
+
+  it("exports current editor changes without waiting for autosave", async () => {
+    renderEditor();
+    const content = await screen.findByRole("textbox", { name: "Document content" });
+    await act(async () => {
+      content.querySelector("p")!.textContent = "Unsaved writing";
+      fireEvent.input(content, { inputType: "insertText", data: "Unsaved writing" });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
+    await waitFor(() =>
+      expect(downloadDocumentZip).toHaveBeenCalledWith("My document", "<p>Unsaved writing</p>"),
+    );
+    expect(saveDocument).not.toHaveBeenCalled();
+  });
+
+  it("disables repeated exports while pending and lets the user retry a failed export", async () => {
+    let reject!: (reason: Error) => void;
+    vi.mocked(downloadDocumentZip).mockImplementationOnce(
+      () =>
+        new Promise((_resolve, fail) => {
+          reject = fail;
+        }),
+    );
+    renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: "Download ZIP" }));
+    expect(screen.getByRole("button", { name: "Exporting ZIP…" })).toBeDisabled();
+    await act(async () => reject(new Error("Recording unavailable.")));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Export failed. No ZIP was downloaded. Recording unavailable.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
+    await waitFor(() => expect(downloadDocumentZip).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("falls back to a blank document when local storage is corrupt", async () => {

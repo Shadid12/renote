@@ -15,7 +15,7 @@ import { HomeRedirect, WorkspaceShell } from "../features/workspace/shell";
 import { TrashPage } from "../features/workspace/trash-page";
 import { rememberReturnTo } from "../lib/return-to";
 import { useSession } from "../lib/session";
-import { LandingPage } from "../features/landing/page";
+import { HomePage } from "../features/landing/home-page";
 import { InvitePage } from "../features/sharing/invite-page";
 
 function ProtectedRoute() {
@@ -74,7 +74,7 @@ function RecentRoute() {
 }
 
 export const router = createBrowserRouter([
-  { path: "/", element: <LandingPage /> },
+  { path: "/", element: <HomePage /> },
   { path: "/signup", element: <SignupPage /> },
   { path: "/login", element: <LoginPage /> },
   { path: "/verify-email", element: <VerifyEmailPage /> },

@@ -37,6 +37,7 @@ import { fetchDocument } from "./api";
 import { useDocumentSave } from "./use-document-save";
 import { EditorInsertControls } from "./editor-insert-controls";
 import { AudioRecorder } from "./audio-recorder";
+import { downloadDocumentZip } from "./document-export";
 import {
   DocumentPicture,
   DocumentAudio,
@@ -300,6 +301,8 @@ function Toolbar({
   collection: boolean;
   saveStatus: string;
 }) {
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const state = useEditorState({
     editor,
     selector: ({ editor: current }) => {
@@ -348,231 +351,240 @@ function Toolbar({
   }
 
   return (
-    <div className="docx-toolbar" role="toolbar" aria-label="Formatting">
-      <div className="docx-toolbar-group">
-        <ToolbarButton
-          label="Zoom out"
-          disabled={zoom <= 50}
-          onClick={() => onZoomChange(Math.max(50, zoom - 10))}
-        >
-          <Minus size={17} />
-        </ToolbarButton>
-        <button
-          type="button"
-          className="docx-zoom"
-          title="Reset zoom"
-          aria-label={`Zoom ${zoom}%, reset to 100%`}
-          onClick={() => onZoomChange(100)}
-        >
-          {zoom}%
-        </button>
-        <ToolbarButton
-          label="Zoom in"
-          disabled={zoom >= 150}
-          onClick={() => onZoomChange(Math.min(150, zoom + 10))}
-        >
-          <Plus size={17} />
-        </ToolbarButton>
-      </div>
-      <span className="docx-toolbar-divider" />
-      <select
-        className="docx-style-select"
-        aria-label="Text style"
-        disabled={!editable}
-        value={state?.heading ?? 0}
-        onChange={(event) => {
-          const level = Number(event.target.value);
-          run((current) => {
-            const chain = current.chain().focus();
-            if (level === 0) chain.setParagraph().run();
-            else chain.setHeading({ level: level as 1 | 2 | 3 }).run();
-          });
-        }}
-      >
-        <option value={0}>Text</option>
-        <option value={1}>Heading 1</option>
-        <option value={2}>Heading 2</option>
-        <option value={3}>Heading 3</option>
-      </select>
-      <span className="docx-toolbar-divider" />
-      <select
-        className="docx-font-select"
-        aria-label="Font family"
-        disabled={!editable}
-        value={state?.fontFamily ?? ""}
-        onChange={(event) =>
-          run((current) =>
-            event.target.value
-              ? current.chain().focus().setFontFamily(event.target.value).run()
-              : current.chain().focus().unsetFontFamily().run(),
-          )
-        }
-      >
-        <option value="">Default · Sans</option>
-        <option value="Arial">Arial</option>
-        <option value="Georgia">Georgia</option>
-        <option value="monospace">Monospace</option>
-      </select>
-      <span className="docx-toolbar-divider" />
-      <select
-        className="docx-size-select"
-        aria-label="Font size"
-        disabled={!editable}
-        value={state?.fontSize ?? "16px"}
-        onChange={(event) =>
-          run((current) => current.chain().focus().setFontSize(event.target.value).run())
-        }
-      >
-        {[12, 14, 16, 18, 20, 24, 28, 32, 48].map((size) => (
-          <option key={size} value={`${size}px`}>
-            {size}
-          </option>
-        ))}
-      </select>
-      <span className="docx-toolbar-divider" />
-      <ToolbarButton
-        label="Bold"
-        pressed={state?.bold}
-        disabled={!editable}
-        onClick={() => run((current) => current.chain().focus().toggleBold().run())}
-      >
-        <Bold size={17} />
-      </ToolbarButton>
-      <ToolbarButton
-        label="Italic"
-        pressed={state?.italic}
-        disabled={!editable}
-        onClick={() => run((current) => current.chain().focus().toggleItalic().run())}
-      >
-        <Italic size={17} />
-      </ToolbarButton>
-      <ToolbarButton
-        label="Underline"
-        pressed={state?.underline}
-        disabled={!editable}
-        onClick={() => run((current) => current.chain().focus().toggleUnderline().run())}
-      >
-        <UnderlineIcon size={17} />
-      </ToolbarButton>
-      <ToolbarButton
-        label="Strikethrough"
-        pressed={state?.strike}
-        disabled={!editable}
-        onClick={() => run((current) => current.chain().focus().toggleStrike().run())}
-      >
-        <Strikethrough size={17} />
-      </ToolbarButton>
-      <ToolbarButton
-        label="Inline code"
-        pressed={state?.code}
-        disabled={!editable}
-        onClick={() => run((current) => current.chain().focus().toggleCode().run())}
-      >
-        <Code2 size={17} />
-      </ToolbarButton>
-      <label className="docx-color-picker" title="Text color">
-        <span aria-hidden>A</span>
-        <input
-          type="color"
-          aria-label="Text color"
+    <>
+      <div className="docx-toolbar" role="toolbar" aria-label="Formatting">
+        <div className="docx-toolbar-group">
+          <ToolbarButton
+            label="Zoom out"
+            disabled={zoom <= 50}
+            onClick={() => onZoomChange(Math.max(50, zoom - 10))}
+          >
+            <Minus size={17} />
+          </ToolbarButton>
+          <button
+            type="button"
+            className="docx-zoom"
+            title="Reset zoom"
+            aria-label={`Zoom ${zoom}%, reset to 100%`}
+            onClick={() => onZoomChange(100)}
+          >
+            {zoom}%
+          </button>
+          <ToolbarButton
+            label="Zoom in"
+            disabled={zoom >= 150}
+            onClick={() => onZoomChange(Math.min(150, zoom + 10))}
+          >
+            <Plus size={17} />
+          </ToolbarButton>
+        </div>
+        <span className="docx-toolbar-divider" />
+        <select
+          className="docx-style-select"
+          aria-label="Text style"
           disabled={!editable}
-          value={state?.color ?? "#242424"}
+          value={state?.heading ?? 0}
+          onChange={(event) => {
+            const level = Number(event.target.value);
+            run((current) => {
+              const chain = current.chain().focus();
+              if (level === 0) chain.setParagraph().run();
+              else chain.setHeading({ level: level as 1 | 2 | 3 }).run();
+            });
+          }}
+        >
+          <option value={0}>Text</option>
+          <option value={1}>Heading 1</option>
+          <option value={2}>Heading 2</option>
+          <option value={3}>Heading 3</option>
+        </select>
+        <span className="docx-toolbar-divider" />
+        <select
+          className="docx-font-select"
+          aria-label="Font family"
+          disabled={!editable}
+          value={state?.fontFamily ?? ""}
           onChange={(event) =>
-            run((current) => current.chain().focus().setColor(event.target.value).run())
+            run((current) =>
+              event.target.value
+                ? current.chain().focus().setFontFamily(event.target.value).run()
+                : current.chain().focus().unsetFontFamily().run(),
+            )
           }
-        />
-      </label>
-      <ToolbarButton
-        label="Highlight"
-        pressed={state?.highlight}
-        disabled={!editable}
-        onClick={() => run((current) => current.chain().focus().toggleHighlight().run())}
-      >
-        <Highlighter size={17} />
-      </ToolbarButton>
-      <span className="docx-toolbar-divider" />
-      <ToolbarButton label="Link" pressed={state?.link} disabled={!editable} onClick={setLink}>
-        <LinkIcon size={17} />
-      </ToolbarButton>
-      <EditorInsertControls editor={editor} editable={editable} pageId={pageId} />
-      <AudioRecorder editor={editor} editable={editable} pageId={pageId} />
-      <ToolbarButton
-        label="Block quote"
-        pressed={state?.blockquote}
-        disabled={!editable}
-        onClick={() => run((current) => current.chain().focus().toggleBlockquote().run())}
-      >
-        <Quote size={17} />
-      </ToolbarButton>
-      <span className="docx-toolbar-divider" />
-      <ToolbarButton
-        label="Bulleted list"
-        pressed={state?.bulletList}
-        disabled={!editable}
-        onClick={() => run((current) => current.chain().focus().toggleBulletList().run())}
-      >
-        <List size={17} />
-      </ToolbarButton>
-      <ToolbarButton
-        label="Numbered list"
-        pressed={state?.orderedList}
-        disabled={!editable}
-        onClick={() => run((current) => current.chain().focus().toggleOrderedList().run())}
-      >
-        <ListOrdered size={17} />
-      </ToolbarButton>
-      <select
-        className="docx-alignment-select"
-        aria-label="Text alignment"
-        disabled={!editable}
-        value={state?.align ?? "left"}
-        onChange={(event) =>
-          run((current) => current.chain().focus().setTextAlign(event.target.value).run())
-        }
-      >
-        <option value="left">Align left</option>
-        <option value="center">Center</option>
-        <option value="right">Align right</option>
-        <option value="justify">Justify</option>
-      </select>
-      <span className="docx-toolbar-divider" />
-      <ToolbarButton
-        label="Undo"
-        disabled={!editable || !state?.canUndo}
-        onClick={() => run((current) => current.chain().focus().undo().run())}
-      >
-        <Undo2 size={15} />
-      </ToolbarButton>
-      <ToolbarButton
-        label="Redo"
-        disabled={!editable || !state?.canRedo}
-        onClick={() => run((current) => current.chain().focus().redo().run())}
-      >
-        <Redo2 size={15} />
-      </ToolbarButton>
-      <span className="docx-toolbar-divider" />
-      <span className="docx-toolbar-spacer" />
-      <span className="docx-save-status" role="status">
-        {saveStatus}
-      </span>
-      <ToolbarButton
-        label="Download HTML"
-        disabled={!editor || collection}
-        onClick={() => {
-          if (!editor) return;
-          const document = `<!doctype html><html><head><meta charset="utf-8"></head><body>${editor.getHTML()}</body></html>`;
-          const url = URL.createObjectURL(new Blob([document], { type: "text/html" }));
-          const anchor = window.document.createElement("a");
-          anchor.href = url;
-          anchor.download = `${title.replace(/[^a-z0-9 _-]/gi, "").trim() || "Untitled"}.html`;
-          anchor.click();
-          URL.revokeObjectURL(url);
-        }}
-      >
-        <Download size={17} />
-      </ToolbarButton>
-      {actions}
-    </div>
+        >
+          <option value="">Default · Sans</option>
+          <option value="Arial">Arial</option>
+          <option value="Georgia">Georgia</option>
+          <option value="monospace">Monospace</option>
+        </select>
+        <span className="docx-toolbar-divider" />
+        <select
+          className="docx-size-select"
+          aria-label="Font size"
+          disabled={!editable}
+          value={state?.fontSize ?? "16px"}
+          onChange={(event) =>
+            run((current) => current.chain().focus().setFontSize(event.target.value).run())
+          }
+        >
+          {[12, 14, 16, 18, 20, 24, 28, 32, 48].map((size) => (
+            <option key={size} value={`${size}px`}>
+              {size}
+            </option>
+          ))}
+        </select>
+        <span className="docx-toolbar-divider" />
+        <ToolbarButton
+          label="Bold"
+          pressed={state?.bold}
+          disabled={!editable}
+          onClick={() => run((current) => current.chain().focus().toggleBold().run())}
+        >
+          <Bold size={17} />
+        </ToolbarButton>
+        <ToolbarButton
+          label="Italic"
+          pressed={state?.italic}
+          disabled={!editable}
+          onClick={() => run((current) => current.chain().focus().toggleItalic().run())}
+        >
+          <Italic size={17} />
+        </ToolbarButton>
+        <ToolbarButton
+          label="Underline"
+          pressed={state?.underline}
+          disabled={!editable}
+          onClick={() => run((current) => current.chain().focus().toggleUnderline().run())}
+        >
+          <UnderlineIcon size={17} />
+        </ToolbarButton>
+        <ToolbarButton
+          label="Strikethrough"
+          pressed={state?.strike}
+          disabled={!editable}
+          onClick={() => run((current) => current.chain().focus().toggleStrike().run())}
+        >
+          <Strikethrough size={17} />
+        </ToolbarButton>
+        <ToolbarButton
+          label="Inline code"
+          pressed={state?.code}
+          disabled={!editable}
+          onClick={() => run((current) => current.chain().focus().toggleCode().run())}
+        >
+          <Code2 size={17} />
+        </ToolbarButton>
+        <label className="docx-color-picker" title="Text color">
+          <span aria-hidden>A</span>
+          <input
+            type="color"
+            aria-label="Text color"
+            disabled={!editable}
+            value={state?.color ?? "#242424"}
+            onChange={(event) =>
+              run((current) => current.chain().focus().setColor(event.target.value).run())
+            }
+          />
+        </label>
+        <ToolbarButton
+          label="Highlight"
+          pressed={state?.highlight}
+          disabled={!editable}
+          onClick={() => run((current) => current.chain().focus().toggleHighlight().run())}
+        >
+          <Highlighter size={17} />
+        </ToolbarButton>
+        <span className="docx-toolbar-divider" />
+        <ToolbarButton label="Link" pressed={state?.link} disabled={!editable} onClick={setLink}>
+          <LinkIcon size={17} />
+        </ToolbarButton>
+        <EditorInsertControls editor={editor} editable={editable} pageId={pageId} />
+        <AudioRecorder editor={editor} editable={editable} pageId={pageId} />
+        <ToolbarButton
+          label="Block quote"
+          pressed={state?.blockquote}
+          disabled={!editable}
+          onClick={() => run((current) => current.chain().focus().toggleBlockquote().run())}
+        >
+          <Quote size={17} />
+        </ToolbarButton>
+        <span className="docx-toolbar-divider" />
+        <ToolbarButton
+          label="Bulleted list"
+          pressed={state?.bulletList}
+          disabled={!editable}
+          onClick={() => run((current) => current.chain().focus().toggleBulletList().run())}
+        >
+          <List size={17} />
+        </ToolbarButton>
+        <ToolbarButton
+          label="Numbered list"
+          pressed={state?.orderedList}
+          disabled={!editable}
+          onClick={() => run((current) => current.chain().focus().toggleOrderedList().run())}
+        >
+          <ListOrdered size={17} />
+        </ToolbarButton>
+        <select
+          className="docx-alignment-select"
+          aria-label="Text alignment"
+          disabled={!editable}
+          value={state?.align ?? "left"}
+          onChange={(event) =>
+            run((current) => current.chain().focus().setTextAlign(event.target.value).run())
+          }
+        >
+          <option value="left">Align left</option>
+          <option value="center">Center</option>
+          <option value="right">Align right</option>
+          <option value="justify">Justify</option>
+        </select>
+        <span className="docx-toolbar-divider" />
+        <ToolbarButton
+          label="Undo"
+          disabled={!editable || !state?.canUndo}
+          onClick={() => run((current) => current.chain().focus().undo().run())}
+        >
+          <Undo2 size={15} />
+        </ToolbarButton>
+        <ToolbarButton
+          label="Redo"
+          disabled={!editable || !state?.canRedo}
+          onClick={() => run((current) => current.chain().focus().redo().run())}
+        >
+          <Redo2 size={15} />
+        </ToolbarButton>
+        <span className="docx-toolbar-divider" />
+        <span className="docx-toolbar-spacer" />
+        <span className="docx-save-status" role="status">
+          {saveStatus}
+        </span>
+        <ToolbarButton
+          label={exporting ? "Exporting ZIP…" : "Download ZIP"}
+          disabled={!editor || collection || exporting}
+          onClick={async () => {
+            if (!editor) return;
+            setExporting(true);
+            setExportError(null);
+            try {
+              await downloadDocumentZip(title, editor.getHTML());
+            } catch (error) {
+              setExportError(error instanceof Error ? error.message : "Please try again.");
+            } finally {
+              setExporting(false);
+            }
+          }}
+        >
+          <Download size={17} />
+        </ToolbarButton>
+        {actions}
+      </div>
+      {exportError ? (
+        <p className="docx-save-error" role="alert">
+          Export failed. No ZIP was downloaded. {exportError}
+        </p>
+      ) : null}
+    </>
   );
 }
 
