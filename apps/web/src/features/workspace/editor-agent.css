@@ -1,0 +1,314 @@
+.editor-agent-dock {
+  position: sticky;
+  bottom: 24px;
+  z-index: 10;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 0;
+  padding: 0 16px;
+  pointer-events: none;
+}
+
+.editor-agent {
+  width: min(560px, 100%);
+  color: #303038;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  pointer-events: auto;
+}
+
+.editor-agent button {
+  cursor: pointer;
+}
+.editor-agent button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.editor-agent button:focus-visible {
+  outline: 2px solid #8b6edb;
+  outline-offset: 2px;
+}
+.editor-agent svg {
+  flex-shrink: 0;
+}
+
+.editor-agent-trigger {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 10px 12px 10px 18px;
+  border: 1px solid #ded7ee;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow:
+    0 6px 28px #28203814,
+    0 1px 3px #28203808;
+  color: #8a70b7;
+  text-align: left;
+}
+.editor-agent-trigger:hover {
+  border-color: #aa93ce;
+}
+.editor-agent-trigger > span:first-of-type {
+  flex: 1;
+  color: #85818d;
+}
+.editor-agent-trigger-end,
+.editor-agent-send {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: #f3f0f8;
+}
+.editor-agent-panel {
+  max-height: calc(100dvh - 110px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #c9b9e9;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow:
+    0 12px 44px #2820381c,
+    0 2px 6px #28203808;
+}
+.editor-agent-header,
+.editor-agent-header > span,
+.editor-agent-context,
+.editor-agent-footer,
+.editor-agent-actions-toggle,
+.editor-agent-chosen,
+.editor-agent-preview-actions,
+.editor-agent-preview-actions button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.editor-agent-header {
+  justify-content: space-between;
+  padding: 10px 12px 6px 16px;
+  font-weight: 600;
+}
+.editor-agent-header svg {
+  color: #8562b9;
+}
+.editor-agent-header small {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #f4f1f8;
+  color: #93849f;
+  font-size: 10px;
+  font-weight: 400;
+}
+.editor-agent-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+}
+.editor-agent-icon:hover {
+  background: #f5f3f8;
+}
+.editor-agent-context {
+  min-width: 0;
+  padding: 4px 16px 12px;
+  color: #8a8195;
+  font-size: 11px;
+}
+.editor-agent-context > span:first-of-type {
+  flex-shrink: 0;
+}
+.editor-agent-context q {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #655b70;
+}
+.editor-agent-context-hint {
+  margin-left: auto;
+  color: #a5a0ad;
+}
+.editor-agent-actions {
+  max-height: min(390px, 43dvh);
+  overflow-y: auto;
+  border-top: 1px solid #f0edf4;
+  border-bottom: 1px solid #f0edf4;
+  padding: 8px;
+}
+.editor-agent-actions > p {
+  margin: 4px 8px 8px;
+  color: #98919f;
+  font-size: 11px;
+}
+.editor-agent-actions > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px;
+  border-radius: 7px;
+  text-align: left;
+}
+.editor-agent-actions > button:hover:not(:disabled),
+.editor-agent-actions > button:focus-visible {
+  background: #f5f2fa;
+}
+.editor-agent-actions > button > svg {
+  color: #82758e;
+}
+.editor-agent-actions small {
+  display: block;
+  margin-top: 2px;
+  color: #9b94a2;
+  font-size: 11px;
+}
+.editor-agent-actions em {
+  margin-left: auto;
+  font-size: 10px;
+  font-style: normal;
+  white-space: nowrap;
+}
+.editor-agent form {
+  padding: 12px;
+}
+.editor-agent textarea {
+  display: block;
+  width: 100%;
+  min-height: 70px;
+  max-height: 180px;
+  padding: 4px;
+  resize: vertical;
+  border: 0;
+  background: transparent;
+  outline: none;
+  color: #3d3546;
+  font: inherit;
+  line-height: 1.6;
+}
+.editor-agent textarea::placeholder {
+  color: #aaa2b4;
+}
+.editor-agent form:focus-within {
+  box-shadow: inset 0 0 0 1px #c9b9e9;
+  border-radius: 10px;
+}
+.editor-agent-chosen {
+  width: fit-content;
+  margin: 0 4px 8px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: #f3eef9;
+  color: #80639f;
+  font-size: 11px;
+}
+.editor-agent-chosen button {
+  display: grid;
+  place-items: center;
+}
+.editor-agent-footer {
+  margin-top: 8px;
+}
+.editor-agent-actions-toggle {
+  padding: 5px 6px;
+  border-radius: 5px;
+  color: #82778d;
+  font-size: 11px;
+}
+.editor-agent-actions-toggle:hover {
+  background: #f5f2fa;
+}
+.editor-agent-footer > span {
+  flex: 1;
+  color: #aaa3b2;
+  font-size: 10px;
+  text-align: right;
+}
+.editor-agent-send {
+  flex-shrink: 0;
+  margin-left: auto;
+  background: #8b6aaf;
+  color: white;
+}
+.editor-agent-send:hover:not(:disabled) {
+  background: #755496;
+}
+.editor-agent-selection-hint {
+  padding: 4px;
+  color: #8a6f44;
+  font-size: 11px;
+}
+.editor-agent-preview {
+  padding: 8px 16px 16px;
+}
+.editor-agent-request {
+  max-height: 210px;
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f7f5fa;
+}
+.editor-agent-request small {
+  color: #8c7b9e;
+  font-size: 10px;
+}
+.editor-agent-request p {
+  margin-top: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.editor-agent-request blockquote {
+  margin-top: 8px;
+  padding-left: 10px;
+  border-left: 2px solid #cbbade;
+  color: #95869f;
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.editor-agent-notice {
+  display: flex;
+  gap: 10px;
+  padding: 18px 0;
+  color: #8b6aaf;
+}
+.editor-agent-notice strong {
+  color: #665573;
+  font-size: 12px;
+  font-weight: 500;
+}
+.editor-agent-notice p {
+  margin-top: 4px;
+  color: #9a90a1;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.editor-agent-preview-actions button {
+  padding: 6px 10px;
+  border: 1px solid #e6dfed;
+  border-radius: 6px;
+  color: #84718f;
+  font-size: 11px;
+}
+.editor-agent-preview-actions button:hover {
+  background: #f7f5fa;
+}
+
+@media (max-width: 640px) {
+  .editor-agent-dock {
+    bottom: 12px;
+    padding: 0 10px;
+  }
+  .editor-agent-footer > span,
+  .editor-agent-context-hint {
+    display: none;
+  }
+  .editor-agent-actions small {
+    font-size: 10px;
+  }
+}

@@ -37,6 +37,7 @@ import { fetchDocument } from "./api";
 import { useDocumentSave } from "./use-document-save";
 import { EditorInsertControls } from "./editor-insert-controls";
 import { AudioRecorder } from "./audio-recorder";
+import { EditorAgent } from "./editor-agent";
 import { downloadDocumentZip } from "./document-export";
 import {
   DocumentPicture,
@@ -276,6 +277,7 @@ function LoadedDocumentEditor({
           )}
         </article>
       </div>
+      {editor && editable && !collection ? <EditorAgent editor={editor} /> : null}
     </div>
   );
 }

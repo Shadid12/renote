@@ -6,6 +6,7 @@
   "main": "./worker/index.ts",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
+  "routes": [{ "pattern": "renote.tinycloud.online", "custom_domain": true }],
   "services": [{ "binding": "API", "service": "renote-api-staging" }],
   "assets": {
     "not_found_handling": "single-page-application",

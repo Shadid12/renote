@@ -5,7 +5,7 @@
   "main": "src/index.ts",
   "compatibility_date": "2025-11-21",
   "compatibility_flags": ["nodejs_compat"],
-  "vars": { "APP_ORIGIN": "https://renote-web.shadidhaque2014.workers.dev", "RESEND_FROM": "Renote <noreply@nomelo.io>", "ENVIRONMENT": "staging" },
+  "vars": { "APP_ORIGIN": "https://renote.tinycloud.online", "RESEND_FROM": "Renote <noreply@nomelo.io>", "ENVIRONMENT": "staging" },
   "d1_databases": [{ "binding": "DB", "database_name": "renote-staging", "database_id": "f4275bcd-c690-405e-aa5d-913388647947", "migrations_dir": "../../packages/db/migrations" }],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "renote-staging-files" }, { "binding": "BACKUPS", "bucket_name": "renote-staging-backups" }],
   "durable_objects": { "bindings": [{ "name": "CONTROL", "class_name": "Control" }, { "name": "DOCUMENTS", "class_name": "Document" }] },
