@@ -4,7 +4,8 @@ import {
   pageSummarySchema,
   trashItemSchema,
   documentSnapshotSchema,
-  agentResponseSchema,
+  agentResultSchema,
+  agentBudgetSchema,
   type AgentRequest,
   type SaveDocumentInput,
   type CreatePageInput,
@@ -134,8 +135,14 @@ export function askAgent(pageId: string, input: AgentRequest, signal?: AbortSign
   return apiRequest(`/api/v1/pages/${pageId}/agent`, {
     method: "POST",
     body: input,
-    schema: successEnvelopeSchema(agentResponseSchema),
+    schema: successEnvelopeSchema(agentResultSchema),
     signal,
+  }).then((result) => result.data);
+}
+
+export function fetchAgentBudget(pageId: string, signal?: AbortSignal) {
+  return apiRequest(`/api/v1/pages/${pageId}/agent/usage`, {
+    schema: successEnvelopeSchema(agentBudgetSchema), signal,
   }).then((result) => result.data);
 }
 

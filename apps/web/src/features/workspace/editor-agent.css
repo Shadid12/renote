@@ -245,6 +245,12 @@
 .editor-agent-preview {
   padding: 8px 16px 16px;
 }
+.editor-agent-budget {
+  padding: 6px 16px 10px;
+  color: #786789;
+  font-size: 11px;
+  line-height: 1.6;
+}
 .editor-agent-request {
   max-height: 210px;
   overflow-y: auto;

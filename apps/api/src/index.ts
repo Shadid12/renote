@@ -82,7 +82,7 @@ app.use('/api/v1/*',async(c,next)=>{
 });
 app.use('/api/v1/*',async(c,next)=>{
   const key=c.req.header('Idempotency-Key');
-  if(!key||c.req.method!=='POST') return next();
+   if(!key||c.req.method!=='POST'||/\/agent$/.test(c.req.path)) return next();
   if(key.length>128) fail(422,'VALIDATION_ERROR','Idempotency key is too long.');
   const a=c.get('actor'),scoped=`${c.req.path}:${key}`,digest=await hash(await c.req.raw.clone().text());
   const old=await one<{id:string;digest:string;result:string|null;page_id:string|null;created_at:number}>(c.env.DB,'SELECT * FROM operations WHERE actor_id=? AND key=?',a.id,scoped);

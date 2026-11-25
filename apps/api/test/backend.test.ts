@@ -1,5 +1,5 @@
 import { beforeAll,afterAll,describe,it,expect } from 'vitest';
-import { Miniflare } from 'miniflare';
+import { Miniflare, createFetchMock } from 'miniflare';
 import { readFile } from 'node:fs/promises';
 import { webcrypto } from 'node:crypto';
 import * as Y from 'yjs';
@@ -20,7 +20,7 @@ beforeAll(async()=>{
   options={modules:[{type:'ESModule',path:'dist/index.js'}],compatibilityDate:'2025-11-21',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],r2Buckets:['FILES','BACKUPS'],durableObjects:{CONTROL:{className:'Control',useSQLite:true},DOCUMENTS:{className:'Document',useSQLite:true}},bindings:{APP_ORIGIN:origin,ENVIRONMENT:'test',BETTER_AUTH_SECRET:'test-secret-at-least-32-characters-long',INTERNAL_SECRET:'internal-test-secret',ADMIN_SECRET:'admin-test-secret',PAYLOAD_KEY:Buffer.from(webcrypto.getRandomValues(new Uint8Array(32))).toString('base64'),RESEND_FROM:'Renote <onboarding@resend.dev>',RESEND_API_KEY:'test'}};
   mf=new Miniflare(options);
   db=await mf.getD1Database('DB') as unknown as D1Database;
-  for(const f of ['0001_initial.sql','0002_auth_rate_limit.sql']){const sql=await readFile(new URL(`../../../packages/db/migrations/${f}`,import.meta.url),'utf8');
+  for(const f of ['0001_initial.sql','0002_auth_rate_limit.sql','0003_agent_usage.sql']){const sql=await readFile(new URL(`../../../packages/db/migrations/${f}`,import.meta.url),'utf8');
     // SQL parser keeps trigger BEGIN...END statements intact.
     const statements=sql.match(/\s*CREATE TRIGGER[\s\S]*?END;|[^;]+;/g)??[];
     for(const s of statements)await db.prepare(s.trim()).run();
@@ -164,6 +164,41 @@ describe('real Workers/D1/R2/DO service integration',()=>{
     expect((await request(`/api/v1/pages/${databaseId}/agent`,'POST',body)).status).toBe(422);
     const r=await request(path,'POST',body,'editor');expect(r.status).toBe(503);
     expect(((await r.json()) as {error:{message:string}}).error.message).toContain('not configured');
+  });
+  it('meters both calls, refuses unsupported tasks, caps generation, and atomically reserves daily budget',async()=>{
+    const fetchMock=createFetchMock();fetchMock.disableNetConnect();
+    const pool=fetchMock.get('https://llm.test');
+    const llmOptions={...options,fetchMock,bindings:{...options.bindings,LLM_API_KEY:'test',LLM_BASE_URL:'https://llm.test/v1',LLM_MODEL:'gcli/grok-4.7'}};
+    await mf.setOptions(llmOptions);
+    db=await mf.getD1Database('DB') as unknown as D1Database;
+    const path=`/api/v1/pages/${pageId}/agent`;
+    const body={prompt:'Summarize this note.',action:'summarize',document:'We visited Lisbon.'};
+    const owner=(await db.prepare("SELECT id FROM user WHERE email='owner@example.com'").first<{id:string}>())!.id;
+    const day=new Date().toISOString().slice(0,10);
+    const mock=(content:string,tokens:number,finish='stop')=>pool.intercept({path:'/v1/chat/completions',method:'POST'}).reply(200,JSON.stringify({choices:[{message:{content},finish_reason:finish}],usage:{prompt_tokens:tokens-10,completion_tokens:10,total_tokens:tokens}}),{headers:{'content-type':'application/json'}});
+    expect((await request(path,'POST',{...body,action:'table'})).status).toBe(422);
+    expect((await request(path,'POST',{...body,document:'😀'.repeat(5000)})).status).toBe(422);
+    expect((await request(`${path}/usage`,'GET',undefined,'viewer')).status).toBe(403);
+    mock('{"allowed":true}',100);
+    pool.intercept({path:'/v1/chat/completions',method:'POST'}).reply(200,JSON.stringify({choices:[{message:{content:'{"reply":"Summary ready.","mode":"insert","content":"<p>A trip to Lisbon.</p>"}'},finish_reason:'stop'}],usage:{prompt_tokens:180,completion_tokens:20,total_tokens:200}}));
+    const result=await json(path,'POST',body);expect(result.mode).toBe('insert');
+    expect(result.budget).toMatchObject({used:300,remaining:99700});
+    mock('{"allowed":false}',100);
+    expect((await json(path,'POST',{...body,prompt:'Write code.'})).mode).toBe('none');
+    expect((await json(`${path}/usage`)).used).toBe(400);
+    mock('{"allowed":true}',100);mock('',10,'in_progress');
+    expect((await request(path,'POST',body)).status).toBe(503);
+    expect((await json(`${path}/usage`)).used).toBeGreaterThan(400);
+    // Concurrent near-limit requests cannot both reserve the same remaining budget.
+    await db.prepare('UPDATE agent_usage SET tokens=90000 WHERE user_id=? AND day=?').bind(owner,day).run();
+    mock('{"allowed":false}',9000);
+    const responses=await Promise.all([request(path,'POST',body),request(path,'POST',body)]);
+    expect(responses.map(r=>r.status).sort()).toEqual([200,429]);
+    expect((await json(`${path}/usage`)).used).toBe(99000);
+    await db.prepare('DELETE FROM agent_usage WHERE user_id=?').bind(owner).run();
+    fetchMock.assertNoPendingInterceptors();
+    await mf.setOptions(options);
+    db=await mf.getD1Database('DB') as unknown as D1Database;
   });
   it('saves formatted documents durably, detects conflicts, and preserves permissions',async()=>{
     const p=await json('/api/v1/pages','POST',{parentId:pageId,kind:'note',title:'Database saved document'}),path=`/api/v1/pages/${p.id}/document`;

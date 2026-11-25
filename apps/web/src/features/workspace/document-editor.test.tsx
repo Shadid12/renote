@@ -3,14 +3,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { ApiError } from "../../lib/api/errors";
-import { fetchDocument, saveDocument } from "./api";
+import { askAgent, fetchAgentBudget, fetchDocument, saveDocument } from "./api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DocumentEditor } from "./document-editor";
 import { uploadPicture } from "./pictures";
 import { uploadRecording } from "./audio";
 import { downloadDocumentZip } from "./document-export";
 import { validateDocument } from "../../../../../packages/editor-schema";
-vi.mock("./api", () => ({ fetchDocument: vi.fn(), saveDocument: vi.fn() }));
+vi.mock("./api", () => ({ fetchDocument: vi.fn(), saveDocument: vi.fn(), fetchAgentBudget: vi.fn(), askAgent: vi.fn() }));
 vi.mock("./document-export", () => ({ downloadDocumentZip: vi.fn() }));
 vi.mock("./pictures", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./pictures")>()),
@@ -73,6 +73,8 @@ function renderEditor(overrides: Partial<Parameters<typeof DocumentEditor>[0]> =
 
 describe("DocumentEditor", () => {
   beforeEach(() => {
+    vi.mocked(fetchAgentBudget).mockReset().mockResolvedValue({ limit: 100000, used: 10000, remaining: 90000, resetsAt: "2026-11-26T00:00:00.000Z" });
+    vi.mocked(askAgent).mockReset();
     vi.mocked(downloadDocumentZip).mockReset().mockResolvedValue(undefined);
     vi.mocked(uploadPicture).mockReset().mockResolvedValue("picture-asset");
     vi.mocked(uploadRecording).mockReset().mockResolvedValue("audio-asset");
@@ -121,6 +123,38 @@ describe("DocumentEditor", () => {
     expect(container.querySelectorAll(".docx-page")).toHaveLength(1);
     expect(screen.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
     expect(screen.queryByText("Confidential")).not.toBeInTheDocument();
+  });
+
+  it("shows the daily AI budget and only text-writing actions, then updates usage after summarizing", async () => {
+    vi.mocked(askAgent).mockResolvedValue({
+      reply: "Summary ready.", mode: "insert", content: "<p>A short summary.</p>",
+      budget: { limit: 100000, used: 11000, remaining: 89000, resetsAt: "2026-11-26T00:00:00.000Z" },
+    });
+    renderEditor();
+    await screen.findByRole("textbox", { name: "Document content" });
+    fireEvent.click(screen.getByRole("button", { name: "Ask questions or make changes…" }));
+    expect(await screen.findByText(/90% of today's AI budget left/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Add comparison table/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Insert custom component/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Summarize/ }));
+    expect(screen.getByRole("textbox", { name: "Ask questions or request an edit" })).toHaveAttribute("maxlength", "1000");
+    fireEvent.click(screen.getByRole("button", { name: "Send agent request" }));
+    expect(await screen.findByText("Summary ready.")).toBeVisible();
+    expect(askAgent).toHaveBeenCalledWith("test-page", expect.objectContaining({ action: "summarize" }), expect.any(AbortSignal));
+    fireEvent.click(screen.getByRole("button", { name: "Insert" }));
+    expect(screen.getByRole("textbox", { name: "Document content" })).toHaveTextContent("A short summary.");
+  });
+
+  it("disables AI submission when the daily budget is exhausted", async () => {
+    vi.mocked(fetchAgentBudget).mockResolvedValue({ limit: 100000, used: 100000, remaining: 0, resetsAt: "2026-11-26T00:00:00.000Z" });
+    renderEditor();
+    await screen.findByRole("textbox", { name: "Document content" });
+    fireEvent.click(screen.getByRole("button", { name: "Ask questions or make changes…" }));
+    expect(await screen.findByText(/Today's AI budget is used up/)).toBeVisible();
+    fireEvent.change(screen.getByRole("textbox", { name: "Ask questions or request an edit" }), { target: { value: "Summarize this." } });
+    expect(screen.getByRole("button", { name: "Send agent request" })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Ask questions or request an edit" }), { key: "Enter" });
+    expect(askAgent).not.toHaveBeenCalled();
   });
 
   it("keeps page title editing connected to the parent save handler", async () => {

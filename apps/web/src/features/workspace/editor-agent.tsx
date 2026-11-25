@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import type { AgentResponse } from "@renote/contracts";
+import type { AgentResponse, AgentRequest as ApiAgentRequest } from "@renote/contracts";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUp,
   Check,
@@ -15,15 +16,17 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { askAgent } from "./api";
+import { askAgent, fetchAgentBudget } from "./api";
 import { editorAgentActions, type EditorAgentAction } from "./editor-agent-actions";
 import "./editor-agent.css";
 
-const MAX_DOCUMENT_CHARS = 100_000;
+const MAX_DOCUMENT_CHARS = 12_000;
 
 type AgentRequest = {
   prompt: string;
-  action: string;
+  action: ApiAgentRequest["action"];
+  actionLabel: string;
+  document: string;
   selection: string;
   from: number;
   to: number;
@@ -42,6 +45,14 @@ export function EditorAgent({ editor, pageId }: { editor: Editor; pageId: string
   const [prompt, setPrompt] = useState("");
   const [action, setAction] = useState<EditorAgentAction | null>(null);
   const [run, setRun] = useState<AgentRun | null>(null);
+  const queryClient = useQueryClient();
+  const budget = useQuery({
+    queryKey: ["agent-budget", pageId],
+    queryFn: ({ signal }) => fetchAgentBudget(pageId, signal),
+    enabled: open,
+    staleTime: 0,
+  });
+  const exhausted = budget.data?.remaining === 0;
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -97,18 +108,20 @@ export function EditorAgent({ editor, pageId }: { editor: Editor; pageId: string
     controller.current = current;
     setRun({ status: "pending", request });
     try {
-      const html = editor.getHTML();
       const response = await askAgent(
         pageId,
         {
           prompt: request.prompt,
           action: request.action,
           selection: request.selection,
-          document: html.slice(0, MAX_DOCUMENT_CHARS),
+          document: request.document,
         },
         current.signal,
       );
-      if (!current.signal.aborted) setRun({ status: "done", request, response });
+      if (!current.signal.aborted) {
+        queryClient.setQueryData(["agent-budget", pageId], response.budget);
+        setRun({ status: "done", request, response });
+      }
     } catch (error) {
       if (current.signal.aborted) return;
       setRun({
@@ -116,21 +129,31 @@ export function EditorAgent({ editor, pageId }: { editor: Editor; pageId: string
         request,
         message: error instanceof Error ? error.message : "The writing agent is unavailable.",
       });
+    } finally {
+      void queryClient.invalidateQueries({ queryKey: ["agent-budget", pageId] });
     }
   }
 
   function submit() {
-    if (!prompt.trim() || (action?.selection && !selection)) return;
+    if (!prompt.trim() || exhausted || (action?.selection && !selection)) return;
     const { from, to, empty } = editor.state.selection;
-    void send({
+    const document = editor.getText();
+    const request: AgentRequest = {
       prompt: prompt.trim(),
-      action: action?.label ?? "Ask questions",
+      action: action?.id ?? "write",
+      actionLabel: action?.label ?? "Write text",
+      document: empty ? document : "",
       selection: empty ? "" : editor.state.doc.textBetween(from, to, "\n"),
       from,
       to,
       doc: editor.state.doc,
-      truncated: editor.getHTML().length > MAX_DOCUMENT_CHARS,
-    });
+      truncated: document.length > MAX_DOCUMENT_CHARS,
+    };
+    if (empty && request.truncated) {
+      setRun({ status: "error", request, message: "This document is too long for one AI request. Select a text-only section of up to 8,000 characters and ask again." });
+      return;
+    }
+    void send(request);
     setShowActions(false);
   }
 
@@ -199,11 +222,23 @@ export function EditorAgent({ editor, pageId }: { editor: Editor; pageId: string
                 <X size={16} />
               </button>
             </header>
+            <div className="editor-agent-budget" role="status">
+              <p>Text writing and summaries only · Up to 2,000 output tokens per request</p>
+              {budget.data ? (
+                <p>
+                  {Math.floor((budget.data.remaining / Math.max(1, budget.data.limit)) * 100)}% of today's AI budget left
+                  {" · "}{budget.data.remaining.toLocaleString()} / {budget.data.limit.toLocaleString()} tokens
+                  {" · "}Resets at midnight UTC
+                </p>
+              ) : <p>{budget.isError ? "Budget unavailable. Try again shortly." : "Loading AI budget…"}</p>}
+              {exhausted ? <p role="alert">Today's AI budget is used up. Try again after midnight UTC.</p> : null}
+            </div>
             {run ? (
               <AgentRunView
                 run={run}
                 onApply={apply}
-                onRetry={() => void send(run.request)}
+                onRetry={() => { if (!exhausted) void send(run.request); }}
+                exhausted={exhausted}
                 onEdit={() => {
                   controller.current?.abort();
                   setRun(null);
@@ -256,10 +291,10 @@ export function EditorAgent({ editor, pageId }: { editor: Editor; pageId: string
                   <textarea
                     ref={input}
                     aria-label="Ask questions or request an edit"
-                    placeholder="Ask questions or make changes…"
+                    placeholder="Summarize, rewrite, or describe text to write…"
                     value={prompt}
                     rows={3}
-                    maxLength={8000}
+                    maxLength={1000}
                     onChange={(event) => setPrompt(event.target.value)}
                     onKeyDown={(event) => {
                       if (
@@ -292,7 +327,7 @@ export function EditorAgent({ editor, pageId }: { editor: Editor; pageId: string
                       type="submit"
                       className="editor-agent-send"
                       aria-label="Send agent request"
-                      disabled={!prompt.trim() || Boolean(action?.selection && !selection)}
+                      disabled={!prompt.trim() || exhausted || Boolean(action?.selection && !selection)}
                     >
                       <ArrowUp size={17} />
                     </button>
@@ -312,6 +347,11 @@ function applyResult(editor: Editor, request: AgentRequest, response: AgentRespo
   const content = response.content!;
   const { doc } = editor.state;
   if (response.mode === "replace" && request.selection) {
+    let containsNonText = false;
+    doc.nodesBetween(Math.min(request.from, doc.content.size), Math.min(request.to, doc.content.size), (node) => {
+      if (["image", "audio", "file", "table", "codeBlock", "pageLink", "databaseView"].includes(node.type.name)) containsNonText = true;
+    });
+    if (containsNonText) return "Select text only. AI rewrites cannot replace media, tables, or code blocks.";
     if (request.to > doc.content.size || doc.textBetween(request.from, request.to, "\n") !== request.selection) {
       return "The selected text changed while the agent was working. Ask again to use the latest text.";
     }
@@ -325,6 +365,11 @@ function applyResult(editor: Editor, request: AgentRequest, response: AgentRespo
     if (!doc.eq(request.doc)) {
       return "The document changed while the agent was working. Ask again to use the latest version.";
     }
+    let hasNonText = false;
+    doc.descendants((node) => {
+      if (["image", "audio", "file", "table", "codeBlock", "pageLink", "databaseView"].includes(node.type.name)) hasNonText = true;
+    });
+    if (hasNonText) return "Select a text-only section to rewrite. Whole-document AI rewrites cannot replace media, tables, or code blocks.";
     editor.chain().focus().setContent(content, { emitUpdate: true }).run();
     return null;
   }
@@ -388,12 +433,14 @@ function AgentRunView({
   onRetry,
   onEdit,
   onDiscard,
+  exhausted,
 }: {
   run: AgentRun;
   onApply: () => void;
   onRetry: () => void;
   onEdit: () => void;
   onDiscard: () => void;
+  exhausted: boolean;
 }) {
   const { request } = run;
   const response = run.status === "done" ? run.response : null;
@@ -407,7 +454,7 @@ function AgentRunView({
     <div className="editor-agent-preview">
       <div className="editor-agent-request">
         <small>
-          {request.action} · {request.selection ? "Selected text" : "Current document"}
+          {request.actionLabel} · {request.selection ? "Selected text" : "Current document"}
         </small>
         {request.selection ? <blockquote>{request.selection}</blockquote> : null}
         <p>{request.prompt}</p>
@@ -452,7 +499,7 @@ function AgentRunView({
           </button>
         ) : null}
         {run.status !== "pending" ? (
-          <button type="button" onClick={onRetry}>
+          <button type="button" onClick={onRetry} disabled={exhausted}>
             <RotateCcw size={14} /> Try again
           </button>
         ) : null}

@@ -432,6 +432,12 @@ export async function mockFetch(path: string, init: RequestInit = {}): Promise<R
     return envelope({ ok: true });
   }
 
+  const mockBudget = { limit: 100000, used: 0, remaining: 100000, resetsAt: new Date(new Date().setUTCHours(24, 0, 0, 0)).toISOString() };
+  if (/^\/api\/v1\/pages\/[^/]+\/agent\/usage$/.test(url.pathname) && method === "GET") {
+    const denied = requireSession();
+    if (denied) return denied;
+    return envelope(mockBudget);
+  }
   if (/^\/api\/v1\/pages\/[^/]+\/agent$/.test(url.pathname) && method === "POST") {
     const denied = requireSession();
     if (denied) return denied;
@@ -439,6 +445,7 @@ export async function mockFetch(path: string, init: RequestInit = {}): Promise<R
       reply: "Mock mode is on, so no model was called. Turn off VITE_USE_MOCKS to use the writing agent.",
       mode: "none",
       content: null,
+      budget: mockBudget,
     });
   }
 

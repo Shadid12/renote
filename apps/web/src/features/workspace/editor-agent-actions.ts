@@ -1,16 +1,22 @@
 import {
-  Blocks,
   FilePenLine,
   ListChecks,
   MessageSquarePlus,
   Scissors,
   SpellCheck,
-  Table2,
   WandSparkles,
 } from "lucide-react";
 
 /** Presets that prefill the composer; the (possibly edited) prompt is sent to the writing agent. */
 export const editorAgentActions = [
+  {
+    id: "summarize",
+    label: "Summarize",
+    description: "Capture the main points of your text",
+    icon: ListChecks,
+    selection: false,
+    prompt: "Summarize the selected text, or the document if nothing is selected. Keep the key points and do not invent facts.",
+  },
   {
     id: "proofread",
     label: "Proof Read",
@@ -46,29 +52,12 @@ export const editorAgentActions = [
       "Write a new paragraph that follows naturally from this document. Match its tone and style.",
   },
   {
-    id: "table",
-    label: "Add comparison table",
-    description: "Organize ideas in a side-by-side comparison",
-    icon: Table2,
-    selection: false,
-    prompt:
-      "Create a comparison table based on the document, with clear column headings and concise entries.",
-  },
-  {
-    id: "comment",
-    label: "Add AI comment",
+    id: "feedback",
+    label: "Writing feedback",
     description: "Get feedback on your writing",
     icon: MessageSquarePlus,
     selection: false,
     prompt: "Review the text and suggest a helpful comment with specific, actionable feedback.",
-  },
-  {
-    id: "component",
-    label: "Insert custom component",
-    description: "Describe a structured block to add",
-    icon: Blocks,
-    selection: false,
-    prompt: "Insert a custom component into this document. Here is the block I would like: ",
   },
   {
     id: "explain",
