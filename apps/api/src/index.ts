@@ -11,6 +11,7 @@ import { databases } from './databases';
 import { assets } from './assets';
 import { utilities } from './utilities';
 import { documents } from './documents';
+import { agent } from './agent';
 import { handleQueue, scheduled } from '../../jobs/index';
 export { Document } from '../../collab/document';
 
@@ -58,7 +59,7 @@ app.post('/api/internal/maintenance',async c=>{
 app.get('/api/internal/readiness',async c=>{
   if(!c.env.ADMIN_SECRET||c.req.header('authorization')!==`Bearer ${c.env.ADMIN_SECRET}`)fail(403,'FORBIDDEN','Forbidden.');
   const db=await one(c.env.DB,'SELECT 1 AS ok');
-  return c.json({data:{db,queue:!!c.env.JOBS,files:!!c.env.FILES,backups:!!c.env.BACKUPS,auth:!!c.env.BETTER_AUTH_SECRET,email:!!c.env.RESEND_API_KEY,webhook:!!c.env.RESEND_WEBHOOK_SECRET}});
+  return c.json({data:{db,queue:!!c.env.JOBS,files:!!c.env.FILES,backups:!!c.env.BACKUPS,auth:!!c.env.BETTER_AUTH_SECRET,email:!!c.env.RESEND_API_KEY,webhook:!!c.env.RESEND_WEBHOOK_SECRET,llm:!!c.env.LLM_API_KEY}});
 });
 // Compatibility with the existing frontend's provisional auth paths.
 app.post('/api/v1/auth/:action',async c=>{
@@ -101,7 +102,7 @@ app.use('/api/v1/*',async(c,next)=>{
     await stmt(c.env.DB,'UPDATE operations SET result=?,status=?,page_id=? WHERE id=?',JSON.stringify({body,status:c.res.status}),'succeeded',pageId??null,operationId).run();
   }
 });
-app.route('/api/v1',pages);app.route('/api/v1',documents);app.route('/api/v1',sharing);app.route('/api/v1',databases);app.route('/api/v1',assets);app.route('/api/v1',utilities);
+app.route('/api/v1',pages);app.route('/api/v1',documents);app.route('/api/v1',sharing);app.route('/api/v1',databases);app.route('/api/v1',assets);app.route('/api/v1',utilities);app.route('/api/v1',agent);
 app.notFound(c=>c.json({error:{code:'NOT_FOUND',message:'Route unavailable.',requestId:c.get('requestId')}},404));
 
 /** Single control-plane sequencer: keeps auth/ACL/hierarchy check+write operations ordered.
@@ -130,6 +131,8 @@ export default {
       } catch(e) { return Response.json({error:{code:e instanceof ApiError?e.code:'DEPENDENCY_UNAVAILABLE',message:'Unable to connect.'}},{status:e instanceof ApiError?e.status:503}); }
     }
     const headers=new Headers(request.headers);headers.delete('x-operation-id');headers.delete('x-internal-secret');headers.delete('x-actor-id');headers.delete('x-session-id');
+    // Read-only and slow (LLM latency): keep it out of the single sequencer so other requests are not queued behind it.
+    if(/^\/api\/v1\/pages\/[^/]+\/agent$/.test(url.pathname)) return app.fetch(new Request(request,{headers}),env);
     return env.CONTROL.get(env.CONTROL.idFromName('v1')).fetch(new Request(request,{headers}));
   },
   queue:handleQueue,

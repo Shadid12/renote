@@ -14,6 +14,9 @@ export interface Env {
   RESEND_API_KEY: string;
   RESEND_FROM: string;
   RESEND_WEBHOOK_SECRET: string;
+  LLM_API_KEY: string;
+  LLM_BASE_URL: string;
+  LLM_MODEL: string;
 }
 
 export interface Actor { id: string; email: string; name: string; sessionId: string }

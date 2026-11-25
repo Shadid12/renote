@@ -298,6 +298,59 @@
 .editor-agent-preview-actions button:hover {
   background: #f7f5fa;
 }
+.editor-agent-preview-actions {
+  flex-wrap: wrap;
+}
+.editor-agent-preview-actions .editor-agent-apply {
+  border-color: #8562b9;
+  background: #8562b9;
+  color: #fff;
+}
+.editor-agent-preview-actions .editor-agent-apply:hover {
+  background: #74529f;
+}
+.editor-agent-error {
+  color: #b4505a;
+}
+.editor-agent-response {
+  padding: 14px 0;
+}
+.editor-agent-reply {
+  color: #4b4352;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.editor-agent-result {
+  max-height: 260px;
+  margin-top: 10px;
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid #e6dfed;
+  border-radius: 8px;
+  color: #303038;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.editor-agent-apply-error {
+  margin-top: 8px;
+  color: #b4505a;
+  font-size: 11px;
+}
+.editor-agent-spin {
+  animation: editor-agent-spin 0.9s linear infinite;
+}
+@keyframes editor-agent-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .editor-agent-spin {
+    animation: none;
+  }
+}
 
 @media (max-width: 640px) {
   .editor-agent-dock {

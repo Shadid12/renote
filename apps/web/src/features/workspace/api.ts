@@ -4,6 +4,8 @@ import {
   pageSummarySchema,
   trashItemSchema,
   documentSnapshotSchema,
+  agentResponseSchema,
+  type AgentRequest,
   type SaveDocumentInput,
   type CreatePageInput,
   type PageDetail,
@@ -126,6 +128,15 @@ export function purgePage(pageId: string) {
     method: "DELETE",
     schema: successEnvelopeSchema(z.object({ id: z.string(), status: z.string() })),
   });
+}
+
+export function askAgent(pageId: string, input: AgentRequest, signal?: AbortSignal) {
+  return apiRequest(`/api/v1/pages/${pageId}/agent`, {
+    method: "POST",
+    body: input,
+    schema: successEnvelopeSchema(agentResponseSchema),
+    signal,
+  }).then((result) => result.data);
 }
 
 export type { PageDetail };

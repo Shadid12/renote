@@ -4,3 +4,4 @@ INTERNAL_SECRET=replace-with-at-least-32-random-characters
 ADMIN_SECRET=replace-with-at-least-32-random-characters
 RESEND_API_KEY=
 RESEND_WEBHOOK_SECRET=
+# LLM_API_KEY is read from the root .env; values here override it.

@@ -277,7 +277,7 @@ function LoadedDocumentEditor({
           )}
         </article>
       </div>
-      {editor && editable && !collection ? <EditorAgent editor={editor} /> : null}
+      {editor && editable && !collection ? <EditorAgent editor={editor} pageId={pageId} /> : null}
     </div>
   );
 }

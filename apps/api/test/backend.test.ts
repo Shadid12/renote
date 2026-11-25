@@ -157,6 +157,14 @@ describe('real Workers/D1/R2/DO service integration',()=>{
     const csv=await request(`/api/v1/databases/${databaseId}/export`,'POST',{});expect(csv.status).toBe(200);expect(await csv.text()).toContain('One');
     expect((await request(`/api/v1/pages/${rowId}/invitations`,'POST',{email:'viewer@example.com',role:'viewer'})).status).toBe(422);
   });
+  it('guards the writing agent by edit access and configuration',async()=>{
+    const path=`/api/v1/pages/${pageId}/agent`,body={prompt:'Proofread this.',document:'<p>Helo</p>'};
+    expect((await request(path,'POST',body,'anonymous')).status).toBe(401);
+    expect((await request(path,'POST',body,'viewer')).status).toBe(403);
+    expect((await request(`/api/v1/pages/${databaseId}/agent`,'POST',body)).status).toBe(422);
+    const r=await request(path,'POST',body,'editor');expect(r.status).toBe(503);
+    expect(((await r.json()) as {error:{message:string}}).error.message).toContain('not configured');
+  });
   it('saves formatted documents durably, detects conflicts, and preserves permissions',async()=>{
     const p=await json('/api/v1/pages','POST',{parentId:pageId,kind:'note',title:'Database saved document'}),path=`/api/v1/pages/${p.id}/document`;
     const initial=await json(path);expect(initial.sequence).toBe(0);

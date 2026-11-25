@@ -432,6 +432,16 @@ export async function mockFetch(path: string, init: RequestInit = {}): Promise<R
     return envelope({ ok: true });
   }
 
+  if (/^\/api\/v1\/pages\/[^/]+\/agent$/.test(url.pathname) && method === "POST") {
+    const denied = requireSession();
+    if (denied) return denied;
+    return envelope({
+      reply: "Mock mode is on, so no model was called. Turn off VITE_USE_MOCKS to use the writing agent.",
+      mode: "none",
+      content: null,
+    });
+  }
+
   const purgeMatch = url.pathname.match(/^\/api\/v1\/pages\/([^/]+)$/);
   if (purgeMatch && method === "DELETE") {
     const page = state.pages.get(purgeMatch[1]!);

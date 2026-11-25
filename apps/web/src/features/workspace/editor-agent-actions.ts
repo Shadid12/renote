@@ -9,7 +9,7 @@ import {
   WandSparkles,
 } from "lucide-react";
 
-/** UI presets only. These prompts are not sent to a model. */
+/** Presets that prefill the composer; the (possibly edited) prompt is sent to the writing agent. */
 export const editorAgentActions = [
   {
     id: "proofread",
