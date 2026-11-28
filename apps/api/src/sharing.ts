@@ -1,9 +1,10 @@
 import { Hono, type Handler } from 'hono';
 import { z } from 'zod';
+import type { EditorNode } from '../../../packages/editor-schema';
 import type { AppContext } from './context';
 import { access, capabilities, requireOwner } from '../../../packages/permissions';
 import { enqueueEmail } from '../../../packages/auth';
-import { fail, hash, id, iso, now, one, rate, rows, stmt } from './util';
+import { documentSnapshot, fail, hash, id, internal, iso, now, one, rate, rows, stmt } from './util';
 
 export const sharing=new Hono<AppContext>();
 const invite=z.object({email:z.string().trim().email().transform(s=>s.toLowerCase()),role:z.enum(['viewer','editor'])});
@@ -70,3 +71,67 @@ for(const method of ['patch','delete'] as const)sharing[method]('/pages/:pageId/
   await c.env.DB.batch([q,stmt(c.env.DB,'UPDATE workspaces SET revision=revision+1 WHERE id=?',f.page.workspace_id),stmt(c.env.DB,'INSERT INTO audit(id,actor_id,action,resource_id,created_at) VALUES(?,?,?,?,?)',id(),c.get('actor').id,`grant.${method}`,p,now())]);
   return c.json({data:{ok:true}});
 });
+
+interface PublicLinkRow { page_id: string; digest: string }
+
+/** Anyone with the secret can read this note. Descendants, databases, and files stay private. */
+function publicDocument(document: EditorNode): EditorNode {
+  function visit(node: EditorNode): EditorNode {
+    if (node.type === 'pageLink' || node.type === 'databaseView') {
+      return { type: 'paragraph', content: [{ type: 'text', text: 'This linked page is not part of the public note.' }] };
+    }
+    if (node.type === 'image' || node.type === 'file' || node.type === 'audio') {
+      const label = node.type === 'image' ? 'picture' : node.type === 'audio' ? 'recording' : 'file';
+      return { type: 'paragraph', content: [{ type: 'text', text: `A private ${label} was removed from this public view.` }] };
+    }
+    return { ...node, content: node.content?.map(visit) };
+  }
+  return visit(document);
+}
+
+sharing.get('/pages/:pageId/public-link', async c => {
+  const p = c.req.param('pageId'), f = await access(c.env, c.get('actor'), p); requireOwner(f.role);
+  if (f.page.kind !== 'note') return c.json({ data: { enabled: false, url: null } });
+  const link = await one<PublicLinkRow>(c.env.DB, 'SELECT page_id,digest FROM public_links WHERE page_id=?', p);
+  const token = c.get('publicLinkToken');
+  return c.json({ data: { enabled: !!link, url: link && token ? `${c.env.APP_ORIGIN}/p/${token}` : null } });
+});
+
+sharing.put('/pages/:pageId/public-link', async c => {
+  const a = c.get('actor'), p = c.req.param('pageId'), f = await access(c.env, a, p); requireOwner(f.role);
+  if (f.page.kind !== 'note') fail(422, 'VALIDATION_ERROR', 'Only notes can be published.');
+  const enabled = z.object({ enabled: z.boolean() }).strict().parse(await c.req.json()).enabled;
+  if (!enabled) {
+    c.set('publicLinkToken', '');
+    await c.env.DB.batch([
+      stmt(c.env.DB, 'DELETE FROM public_links WHERE page_id=?', p),
+      stmt(c.env.DB, 'INSERT INTO audit(id,actor_id,action,resource_id,created_at) VALUES(?,?,?,?,?)', id(), a.id, 'public_link.disable', p, now()),
+    ]);
+    return c.json({ data: { enabled: false, url: null } });
+  }
+  const token = id().replaceAll('-', '') + id().replaceAll('-', '');
+  await c.env.DB.batch([
+    stmt(c.env.DB, 'INSERT INTO public_links(page_id,digest,created_by,created_at) VALUES(?,?,?,?) ON CONFLICT(page_id) DO UPDATE SET digest=excluded.digest,created_by=excluded.created_by,created_at=excluded.created_at', p, await hash(token), a.id, now()),
+    stmt(c.env.DB, 'INSERT INTO audit(id,actor_id,action,resource_id,created_at) VALUES(?,?,?,?,?)', id(), a.id, 'public_link.enable', p, now()),
+  ]);
+  c.set('publicLinkToken', token);
+  return c.json({ data: { enabled: true, url: `${c.env.APP_ORIGIN}/p/${token}` } });
+});
+
+export async function publicPage(env: AppContext['Bindings'], token: string) {
+  if (!token || token.length > 80) fail(404, 'NOT_FOUND', 'This public page is unavailable.');
+  const link = await one<PublicLinkRow>(env.DB, 'SELECT page_id,digest FROM public_links WHERE digest=?', await hash(token));
+  if (!link) fail(404, 'NOT_FOUND', 'This public page is unavailable.');
+  const page = await one<{ title: string; icon: string | null; updated_at: number; kind: string; deleted_at: number | null; parent_id: string | null }>(env.DB, 'SELECT title,icon,updated_at,kind,deleted_at,parent_id FROM pages WHERE id=?', link.page_id);
+  if (!page || page.kind !== 'note' || page.deleted_at) fail(404, 'NOT_FOUND', 'This public page is unavailable.');
+  let parent = page.parent_id;
+  for (let depth = 0; parent && depth < 21; depth += 1) {
+    const ancestor = await one<{ parent_id: string | null; deleted_at: number | null }>(env.DB, 'SELECT parent_id,deleted_at FROM pages WHERE id=?', parent);
+    if (!ancestor || ancestor.deleted_at) fail(404, 'NOT_FOUND', 'This public page is unavailable.');
+    parent = ancestor.parent_id;
+  }
+  if (!(await internal(env, link.page_id, '/initialize')).ok) fail(503, 'DEPENDENCY_UNAVAILABLE', 'This public page is unavailable.');
+  const snapshot = await documentSnapshot(env, link.page_id);
+  const source = snapshot.document as EditorNode;
+  return { title: page.title, icon: page.icon, updatedAt: iso(page.updated_at), document: { type: 'doc' as const, content: publicDocument(source).content ?? [] } };
+}

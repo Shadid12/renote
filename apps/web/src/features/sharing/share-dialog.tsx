@@ -9,9 +9,11 @@ import {
   createInvitation,
   fetchAccess,
   fetchInvitations,
+  fetchPublicLink,
   removeGrant,
   resendInvitation,
   revokeInvitation,
+  setPublicLink,
   updateGrant,
 } from "./api";
 
@@ -69,6 +71,11 @@ function ShareDialog({
     queryKey: queryKeys.access(page.id),
     queryFn: ({ signal }) => fetchAccess(page.id, signal),
   });
+  const publicLink = useQuery({
+    queryKey: queryKeys.publicLink(page.id),
+    queryFn: ({ signal }) => fetchPublicLink(page.id, signal),
+    enabled: canManage && page.kind === "note",
+  });
   const invitations = useQuery({
     queryKey: queryKeys.invitations(page.id),
     queryFn: ({ signal }) => fetchInvitations(page.id, signal),
@@ -109,6 +116,26 @@ function ShareDialog({
       toast.push("The link could not be copied.");
     }
   }
+
+  const publish = useMutation({
+    mutationFn: (enabled: boolean) => setPublicLink(page.id, enabled),
+    onSuccess: async (result) => {
+      const current = queryClient.getQueryData<{ url: string | null }>(queryKeys.publicLink(page.id));
+      const next = result.url ? result : { ...result, url: current?.url ?? null };
+      queryClient.setQueryData(queryKeys.publicLink(page.id), next);
+      toast.push(next.enabled ? "Anyone with the link can now view this note." : "Public link turned off.");
+      if (result.url) {
+        try {
+          await navigator.clipboard.writeText(result.url);
+          toast.push("Public link copied.");
+        } catch {
+          toast.push("The public link could not be copied. Copy it from the share dialog.");
+        }
+      }
+    },
+    onError: (error) =>
+      toast.push(isApiError(error) ? error.message : "The public link could not be changed."),
+  });
 
   return (
     <Dialog
@@ -222,9 +249,58 @@ function ShareDialog({
         </section>
       ) : null}
 
+      {canManage && page.kind === "note" ? (
+        <section className="mt-5 space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-medium">Publish to the web</h2>
+            <Button
+              type="button"
+              variant={publicLink.data?.enabled ? "secondary" : "primary"}
+              size="sm"
+              pending={publish.isPending}
+              onClick={() => publish.mutate(!publicLink.data?.enabled)}
+            >
+              {publicLink.data?.enabled ? "Turn off" : "Publish"}
+            </Button>
+          </div>
+          <p className="text-xs text-ink-muted">
+            Anyone with the link can view this note. Child pages, databases, and files stay private.
+            Turning it off makes the current link stop working.
+          </p>
+          {publicLink.data?.enabled && publicLink.data.url ? (
+            <div className="flex gap-2">
+              <input
+                readOnly
+                aria-label="Public link"
+                className="h-10 min-w-0 flex-1 rounded-[var(--radius-control)] border border-line bg-surface px-2 text-sm"
+                value={publicLink.data.url}
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() =>
+                  void navigator.clipboard
+                    .writeText(publicLink.data?.url ?? "")
+                    .then(() => toast.push("Public link copied."))
+                    .catch(() => toast.push("The public link could not be copied."))
+                }
+              >
+                Copy
+              </Button>
+            </div>
+          ) : null}
+          {publicLink.data?.enabled && !publicLink.data.url ? (
+            <p className="text-xs text-ink-muted">
+              This note is already public. Publish again to create a new link you can copy. The
+              previous link will stop working.
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+
       <div className="mt-5 flex justify-between gap-2">
         <Button type="button" variant="secondary" onClick={() => void copyLink()}>
-          Copy link
+          Copy private link
         </Button>
         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
           Done
@@ -276,7 +352,7 @@ function GrantRow({
   });
 
   return (
-    <li className="flex items-center justify-between gap-3 text-sm">
+    <li className="stagger-item flex items-center justify-between gap-3 text-sm">
       <span className="min-w-0">
         <span className="block truncate">{grant.displayName || "Someone"}</span>
         <span className="block text-xs text-ink-muted">
@@ -343,7 +419,7 @@ function InvitationRow({
   const open = invitation.state === "pending" || invitation.state === "expired";
 
   return (
-    <li className="flex items-center justify-between gap-3 text-sm">
+    <li className="stagger-item flex items-center justify-between gap-3 text-sm">
       <span className="min-w-0">
         <span className="block truncate">{invitation.email}</span>
         <span className="block text-xs capitalize text-ink-muted">

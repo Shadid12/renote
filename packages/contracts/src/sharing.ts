@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { documentContentSchema } from "./documents";
 import { roleSchema } from "./pages";
 
 export const shareRoleSchema = z.enum(["viewer", "editor"]);
@@ -84,3 +85,19 @@ export const invitationAcceptSchema = z.object({
   pageId: z.string(),
   state: z.literal("accepted"),
 });
+
+export const publicLinkSchema = z.object({
+  enabled: z.boolean(),
+  url: z.string().nullable(),
+});
+
+export type PublicLink = z.infer<typeof publicLinkSchema>;
+
+export const publicPageSchema = z.object({
+  title: z.string(),
+  icon: z.string().nullable(),
+  updatedAt: z.string(),
+  document: documentContentSchema,
+});
+
+export type PublicPage = z.infer<typeof publicPageSchema>;

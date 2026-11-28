@@ -2,7 +2,7 @@ import type { PageDetail, PageSummary } from "@renote/contracts";
 import { AlertDialog, useToast } from "@renote/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, FileText, Layers, Star, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { NavLink, useMatch, useNavigate } from "react-router-dom";
 import { queryKeys } from "../../lib/api/query-client";
 import { fetchTree, trashPage } from "./api";
@@ -60,9 +60,10 @@ export function PageTree({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <>
       <ul className="space-y-0.5" aria-label="Private pages">
-        {root.data?.map((page) => (
+        {root.data?.map((page, index) => (
           <TreeNode
             key={page.id}
+            index={index}
             page={page}
             expanded={expanded}
             onToggle={toggle}
@@ -91,6 +92,7 @@ export function PageTree({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 function TreeNode({
+  index,
   page,
   expanded,
   onToggle,
@@ -98,6 +100,7 @@ function TreeNode({
   onNavigate,
   onTrash,
 }: {
+  index: number;
   page: PageSummary;
   expanded: string[];
   onToggle: (id: string) => void;
@@ -112,17 +115,17 @@ function TreeNode({
     enabled: open && page.hasChildren,
   });
   return (
-    <li>
-      <div className="flex items-center" style={{ paddingLeft: depth * 12 }}>
+    <li className="tree-node" style={{ "--i": index } as CSSProperties}>
+      <div className="tree-row flex items-center" style={{ paddingLeft: depth * 12 }}>
         {page.hasChildren ? (
           <button
             type="button"
-            className="rounded p-1"
+            className="tree-toggle rounded p-1"
             aria-expanded={open}
             aria-label={`${open ? "Collapse" : "Expand"} ${page.title}`}
             onClick={() => onToggle(page.id)}
           >
-            <ChevronRight className={`size-3.5 ${open ? "rotate-90" : ""}`} />
+            <ChevronRight className={`tree-chevron size-3.5 ${open ? "rotate-90" : ""}`} />
           </button>
         ) : (
           <span className="w-6" />
@@ -140,12 +143,14 @@ function TreeNode({
             <FileText className="size-3.5 shrink-0" />
           )}
           <span className="truncate">{page.title || "Untitled"}</span>
-          {page.favorite ? <Star className="ml-auto size-3" aria-label="Favorite" /> : null}
+          {page.favorite ? (
+            <Star className="tree-favorite ml-auto size-3" aria-label="Favorite" />
+          ) : null}
         </NavLink>
         {page.capabilities.canTrash ? (
           <button
             type="button"
-            className="shrink-0 rounded-md p-1.5 text-ink-muted hover:bg-surface-muted hover:text-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="tree-trash shrink-0 rounded-md p-1.5 text-ink-muted hover:bg-surface-muted hover:text-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
             aria-label={`Delete ${page.title || "Untitled"}`}
             title="Move to trash"
             onClick={() => onTrash(page)}
@@ -155,10 +160,11 @@ function TreeNode({
         ) : null}
       </div>
       {open && children.data ? (
-        <ul>
-          {children.data.map((child) => (
+        <ul className="tree-children">
+          {children.data.map((child, childIndex) => (
             <TreeNode
               key={child.id}
+              index={childIndex}
               page={child}
               expanded={expanded}
               onToggle={onToggle}

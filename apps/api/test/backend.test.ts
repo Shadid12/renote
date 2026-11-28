@@ -20,7 +20,7 @@ beforeAll(async()=>{
   options={modules:[{type:'ESModule',path:'dist/index.js'}],compatibilityDate:'2025-11-21',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],r2Buckets:['FILES','BACKUPS'],durableObjects:{CONTROL:{className:'Control',useSQLite:true},DOCUMENTS:{className:'Document',useSQLite:true}},bindings:{APP_ORIGIN:origin,ENVIRONMENT:'test',BETTER_AUTH_SECRET:'test-secret-at-least-32-characters-long',INTERNAL_SECRET:'internal-test-secret',ADMIN_SECRET:'admin-test-secret',PAYLOAD_KEY:Buffer.from(webcrypto.getRandomValues(new Uint8Array(32))).toString('base64'),RESEND_FROM:'Renote <onboarding@resend.dev>',RESEND_API_KEY:'test'}};
   mf=new Miniflare(options);
   db=await mf.getD1Database('DB') as unknown as D1Database;
-  for(const f of ['0001_initial.sql','0002_auth_rate_limit.sql','0003_agent_usage.sql']){const sql=await readFile(new URL(`../../../packages/db/migrations/${f}`,import.meta.url),'utf8');
+  for(const f of ['0001_initial.sql','0002_auth_rate_limit.sql','0003_agent_usage.sql','0004_public_links.sql']){const sql=await readFile(new URL(`../../../packages/db/migrations/${f}`,import.meta.url),'utf8');
     // SQL parser keeps trigger BEGIN...END statements intact.
     const statements=sql.match(/\s*CREATE TRIGGER[\s\S]*?END;|[^;]+;/g)??[];
     for(const s of statements)await db.prepare(s.trim()).run();
@@ -140,6 +140,26 @@ describe('real Workers/D1/R2/DO service integration',()=>{
     expect((await request(`/api/v1/pages/${pageId}`,'GET',undefined,'outsider')).status).toBe(404);
     await json('/api/v1/invitations/accept','POST',{token},'outsider');
     expect((await request(`/api/v1/pages/${pageId}`,'GET',undefined,'outsider')).status).toBe(200);
+  });
+  it('publishes a note to anyone with the link and hides it again',async()=>{
+    const path=`/api/v1/pages/${pageId}/public-link`;
+    expect((await request(path,'GET',undefined,'editor')).status).toBe(403);
+    expect((await json(path)).enabled).toBe(false);
+    const published=await json(path,'PUT',{enabled:true});
+    const token=String(published.url).split('/p/')[1]!;
+    expect(token.length).toBeGreaterThan(20);
+    const open=await request(`/api/v1/public/${token}`,'GET',undefined,'anonymous');
+    expect(open.status).toBe(200);
+    const body=await open.json() as {data:{title:string;document:{content:{type:string;text?:string}[]}}};
+    expect(body.data.title).toBe('Research updated');
+    expect(JSON.stringify(body.data.document)).not.toContain('assetId');
+    expect((await request(`/api/v1/public/${token}`,'GET',undefined,'anonymous')).status).toBe(200);
+    expect((await request(`/api/v1/pages/${childId}/public-link`,'PUT',{enabled:true},'editor')).status).toBe(403);
+    expect((await request(`/api/v1/pages/${databaseId}/public-link`,'PUT',{enabled:true})).status).toBe(422);
+    await json(path,'PUT',{enabled:false});
+    expect((await request(`/api/v1/public/${token}`,'GET',undefined,'anonymous')).status).toBe(404);
+    const again=await json(path,'PUT',{enabled:true});
+    expect(String(again.url).split('/p/')[1]).not.toBe(token);
   });
   it('persists Yjs with durable ACK and rejects viewer mutations',async()=>{
     async function socket(who:string){const r=await mf.dispatchFetch(`http://localhost/collab/pages/${pageId}`,{headers:{Origin:origin,Cookie:cookies[who]!,Upgrade:'websocket'}});expect(r.status,r.status===101?'WebSocket upgrade':await r.text()).toBe(101);const ws=r.webSocket!;ws.accept();return ws;}

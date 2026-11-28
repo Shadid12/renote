@@ -5,6 +5,8 @@ import {
   invitationSchema,
   inviteResponseSchema,
   okSchema,
+  publicLinkSchema,
+  publicPageSchema,
   successEnvelopeSchema,
   type ShareRole,
 } from "@renote/contracts";
@@ -79,5 +81,30 @@ export function acceptInvitation(token: string) {
     body: { token },
     schema: successEnvelopeSchema(invitationAcceptSchema),
     idempotencyKey: `accept:${token}`,
+  }).then((result) => result.data);
+}
+
+const publicLinkResponse = successEnvelopeSchema(publicLinkSchema);
+const publicPageResponse = successEnvelopeSchema(publicPageSchema);
+
+export function fetchPublicLink(pageId: string, signal?: AbortSignal) {
+  return apiRequest(`/api/v1/pages/${pageId}/public-link`, {
+    schema: publicLinkResponse,
+    signal,
+  }).then((result) => result.data);
+}
+
+export function setPublicLink(pageId: string, enabled: boolean) {
+  return apiRequest(`/api/v1/pages/${pageId}/public-link`, {
+    method: "PUT",
+    body: { enabled },
+    schema: publicLinkResponse,
+  }).then((result) => result.data);
+}
+
+export function fetchPublicPage(token: string, signal?: AbortSignal) {
+  return apiRequest(`/api/v1/public/${encodeURIComponent(token)}`, {
+    schema: publicPageResponse,
+    signal,
   }).then((result) => result.data);
 }

@@ -17,6 +17,7 @@ import { rememberReturnTo } from "../lib/return-to";
 import { useSession } from "../lib/session";
 import { HomePage } from "../features/landing/home-page";
 import { InvitePage } from "../features/sharing/invite-page";
+import { PublicPage } from "../features/sharing/public-page";
 
 function ProtectedRoute() {
   const session = useSession();
@@ -81,6 +82,7 @@ export const router = createBrowserRouter([
   { path: "/forgot-password", element: <ForgotPasswordPage /> },
   { path: "/reset-password", element: <ResetPasswordPage /> },
   { path: "/invite/:token", element: <InvitePage /> },
+  { path: "/p/:token", element: <PublicPage /> },
   {
     element: <ProtectedRoute />,
     children: [

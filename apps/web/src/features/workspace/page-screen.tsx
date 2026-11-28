@@ -12,7 +12,7 @@ import {
   Skeleton,
 } from "@renote/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { isApiError } from "../../lib/api/errors";
 import { queryKeys } from "../../lib/api/query-client";
@@ -244,7 +244,7 @@ function PageScreen({ page }: { page: PageDetail }) {
       ) : null}
       {moveOpen ? (
         <form
-          className="m-4 space-y-3 rounded-xl border border-line p-4"
+          className="rn-state-in m-4 space-y-3 rounded-xl border border-line p-4"
           onSubmit={async (event) => {
             event.preventDefault();
             const parentId = destination.trim() ? destination.trim() : null;
@@ -336,8 +336,8 @@ export function CollectionPage({ kind }: { kind: "shared" | "recent" }) {
         <p className="mt-4 text-ink-muted">Nothing here yet.</p>
       ) : null}
       <ul className="mt-6 space-y-2">
-        {query.data?.map((page: PageSummary) => (
-          <li key={page.id}>
+        {query.data?.map((page: PageSummary, index) => (
+          <li key={page.id} className="stagger-item" style={{ "--i": index } as CSSProperties}>
             <Link className="collection-item" to={`/app/pages/${page.id}`}>
               <span className="collection-icon">
                 {page.kind === "database" ? <Layers size={20} /> : <FileText size={20} />}

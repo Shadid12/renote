@@ -1177,6 +1177,316 @@
   padding: 5px 0;
 }
 
+/* Workspace micro-interactions. */
+@keyframes ws-route-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes ws-item-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+@keyframes ws-pulse-dot {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.7);
+  }
+}
+@keyframes ws-check-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotate(-30deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.25) rotate(6deg);
+  }
+}
+@keyframes ws-label-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+@keyframes ws-star-pop {
+  0% {
+    transform: scale(0) rotate(-72deg);
+  }
+  65% {
+    transform: scale(1.35) rotate(12deg);
+  }
+}
+@keyframes ws-wiggle {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25% {
+    transform: rotate(-10deg);
+  }
+  75% {
+    transform: rotate(10deg);
+  }
+}
+@keyframes ws-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 1px 3px #0000000a,
+      inset 3px 0 0 var(--rn-accent);
+  }
+  50% {
+    box-shadow:
+      0 1px 3px #0000000a,
+      inset 3px 0 0 var(--rn-accent),
+      0 0 0 3px color-mix(in srgb, var(--rn-accent) 12%, transparent);
+  }
+}
+
+.workspace-route {
+  animation: ws-route-in 380ms var(--rn-ease-out);
+}
+.stagger-item,
+.tree-node {
+  animation: ws-item-in 360ms var(--rn-ease-out) backwards;
+  animation-delay: calc(min(var(--i, 0), 12) * 35ms);
+}
+.tree-children {
+  border-left: 1px dashed var(--rn-line);
+  margin-left: 12px;
+}
+.tree-children > .tree-node {
+  animation-duration: 260ms;
+  animation-delay: calc(min(var(--i, 0), 8) * 25ms);
+}
+.tree-toggle {
+  transition: background 120ms;
+}
+.tree-toggle:hover {
+  background: var(--rn-surface-muted);
+}
+.tree-chevron {
+  transition: rotate 220ms var(--rn-ease-spring);
+}
+.tree-row a svg:first-child {
+  transition: transform 220ms var(--rn-ease-spring);
+}
+.tree-row a:hover svg:first-child,
+.sidebar-navigation a:hover > svg:first-child,
+.sidebar-bottom > a:hover > svg:first-child {
+  transform: translateY(-1px) rotate(-6deg);
+}
+.tree-favorite {
+  color: #d6a531;
+  fill: #e6c86c;
+  animation: ws-star-pop 420ms var(--rn-ease-spring);
+}
+.tree-trash {
+  opacity: 0;
+  transform: translateX(4px);
+  transition:
+    opacity 150ms,
+    transform 200ms var(--rn-ease-out),
+    background 120ms,
+    color 120ms;
+}
+.tree-row:hover .tree-trash,
+.tree-trash:focus-visible {
+  opacity: 1;
+  transform: none;
+}
+.tree-trash:hover svg {
+  animation: ws-wiggle 300ms ease-in-out;
+}
+@media (hover: none) {
+  .tree-trash {
+    opacity: 1;
+    transform: none;
+  }
+}
+.sidebar-navigation a,
+.sidebar-bottom > a {
+  transition:
+    background 150ms,
+    color 150ms,
+    box-shadow 200ms,
+    padding-left 200ms var(--rn-ease-out);
+}
+.sidebar-shortcuts a:hover,
+.sidebar-page-link:hover,
+.sidebar-bottom > a:hover {
+  padding-left: 13px;
+}
+.sidebar-navigation a[aria-current="page"],
+.sidebar-bottom > a[aria-current="page"] {
+  animation: ws-glow 600ms var(--rn-ease-out);
+}
+.sidebar-navigation svg,
+.sidebar-bottom svg {
+  transition:
+    color 150ms,
+    transform 220ms var(--rn-ease-spring);
+}
+.workspace-avatar {
+  transition: transform 260ms var(--rn-ease-spring);
+}
+.workspace-selector:hover .workspace-avatar {
+  transform: rotate(-8deg) scale(1.08);
+}
+.sidebar-bottom a[href$="/settings"]:hover svg {
+  transform: rotate(60deg);
+}
+.sidebar-bottom a[href$="/trash"]:hover svg {
+  animation: ws-wiggle 300ms ease-in-out;
+}
+
+.docx-toolbar-button,
+.docx-share-button {
+  transition:
+    background 120ms,
+    color 120ms,
+    transform 160ms var(--rn-ease-spring);
+}
+.docx-toolbar-button:active:not(:disabled),
+.docx-share-button:active {
+  transform: scale(0.9);
+}
+.docx-toolbar-button[aria-pressed="true"] svg {
+  animation: rn-check-pop 260ms var(--rn-ease-spring);
+}
+.docx-share-button svg {
+  transition: transform 260ms var(--rn-ease-spring);
+}
+.docx-share-button:hover svg {
+  transform: rotate(-14deg) scale(1.1);
+}
+.docx-toolbar-button[data-state="open"] {
+  background: #eaeaec;
+  color: #171719;
+}
+.docx-save-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.docx-save-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0;
+  transition:
+    opacity 200ms,
+    background 200ms;
+}
+.docx-save-status[data-state="saving"]::before {
+  opacity: 1;
+  background: #d6a531;
+  animation: ws-pulse-dot 900ms ease-in-out infinite;
+}
+.docx-save-status[data-state="unsaved"]::before {
+  opacity: 1;
+  background: #b0b2b6;
+}
+.docx-save-status[data-state="error"]::before {
+  opacity: 1;
+  background: var(--rn-danger);
+}
+.docx-save-status[data-state="saved"]::before {
+  content: "✓";
+  width: auto;
+  height: auto;
+  background: none;
+  color: #4c7a4f;
+  font-size: 11px;
+  opacity: 1;
+  animation: ws-check-in 380ms var(--rn-ease-spring);
+}
+.docx-save-label {
+  display: inline-block;
+  animation: ws-label-in 220ms var(--rn-ease-out);
+}
+.docx-save-error {
+  animation: rn-rise-in 260ms var(--rn-ease-out);
+}
+
+.collection-item {
+  transition:
+    background 150ms,
+    transform 200ms var(--rn-ease-out),
+    box-shadow 200ms,
+    border-color 150ms;
+}
+.collection-item:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--rn-accent) 35%, var(--rn-line));
+  box-shadow:
+    inset 0 1px 0 var(--rn-highlight),
+    0 6px 14px -8px #34372e40;
+}
+.collection-item:active {
+  transform: translateY(0) scale(0.995);
+}
+.collection-item > svg:last-child {
+  color: var(--rn-ink-muted);
+  transition:
+    transform 220ms var(--rn-ease-spring),
+    color 150ms;
+}
+.collection-item:hover > svg:last-child {
+  color: var(--rn-accent);
+  transform: translate(3px, -3px);
+}
+.collection-icon {
+  transition: transform 260ms var(--rn-ease-spring);
+}
+.collection-item:hover .collection-icon {
+  transform: rotate(-6deg) scale(1.06);
+}
+.trash-item {
+  transition:
+    border-color 150ms,
+    box-shadow 200ms;
+}
+.trash-item:hover {
+  border-color: color-mix(in srgb, var(--rn-ink) 22%, var(--rn-line));
+  box-shadow: 0 4px 12px -8px #34372e40;
+}
+.collection-screen > *,
+.settings-screen > * {
+  animation: rn-rise-in 420ms var(--rn-ease-out) backwards;
+}
+.collection-screen > :nth-child(2),
+.settings-screen > :nth-child(2) {
+  animation-delay: 50ms;
+}
+.collection-screen > :nth-child(3),
+.settings-screen > :nth-child(3) {
+  animation-delay: 100ms;
+}
+.collection-screen > :nth-child(n + 4),
+.settings-screen > :nth-child(n + 4) {
+  animation-delay: 150ms;
+}
+.settings-screen input[type="radio"] {
+  transition: transform 180ms var(--rn-ease-spring);
+}
+.settings-screen input[type="radio"]:checked {
+  transform: scale(1.15);
+}
+.settings-screen fieldset label {
+  cursor: pointer;
+  transition: transform 180ms var(--rn-ease-out);
+}
+.settings-screen fieldset label:hover {
+  transform: translateX(3px);
+}
+
 @media (min-width: 1500px) {
   .landing-hero {
     padding-top: 100px;

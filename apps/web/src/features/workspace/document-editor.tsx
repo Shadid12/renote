@@ -83,6 +83,8 @@ interface DocumentEditorProps {
   titleStatus: string;
   actions: ReactNode;
   collection?: boolean;
+  /** A document already loaded for someone who is not signed in. */
+  snapshot?: DocumentSnapshot;
 }
 
 /** Open-source Tiptap editor with a minimal ribbon and document surface. */
@@ -90,10 +92,11 @@ export function DocumentEditor(props: DocumentEditorProps) {
   const query = useQuery({
     queryKey: ["document", props.pageId],
     queryFn: ({ signal }) => fetchDocument(props.pageId, signal),
-    enabled: !props.collection,
+    enabled: !props.collection && !props.snapshot,
     refetchOnWindowFocus: false,
     gcTime: 0,
   });
+  if (props.snapshot) return <LoadedDocumentEditor key={props.pageId} {...props} initial={props.snapshot} />;
   if (!props.collection && query.isPending)
     return (
       <div className="p-6">
@@ -560,8 +563,10 @@ function Toolbar({
         </ToolbarButton>
         <span className="docx-toolbar-divider" />
         <span className="docx-toolbar-spacer" />
-        <span className="docx-save-status" role="status">
-          {saveStatus}
+        <span className="docx-save-status" role="status" data-state={saveState(saveStatus)}>
+          <span key={saveStatus} className="docx-save-label">
+            {saveStatus}
+          </span>
         </span>
         <ToolbarButton
           label={exporting ? "Exporting ZIP…" : "Download ZIP"}
@@ -590,6 +595,14 @@ function Toolbar({
       ) : null}
     </>
   );
+}
+
+function saveState(status: string) {
+  if (status === "Saving…") return "saving";
+  if (status === "Saved") return "saved";
+  if (status === "Unsaved changes") return "unsaved";
+  if (status === "Not saved" || status === "Save conflict") return "error";
+  return undefined;
 }
 
 function ToolbarButton({

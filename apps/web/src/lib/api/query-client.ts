@@ -26,6 +26,7 @@ export const queryKeys = {
   shared: () => ["shared"] as const,
   trash: () => ["trash"] as const,
   access: (pageId: string) => ["access", pageId] as const,
+  publicLink: (pageId: string) => ["public-link", pageId] as const,
   invitations: (pageId: string) => ["invitations", pageId] as const,
   operation: (operationId: string) => ["operation", operationId] as const,
 };

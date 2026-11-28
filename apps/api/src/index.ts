@@ -6,7 +6,7 @@ import type { Env } from './env';
 import type { AppContext } from './context';
 import { ApiError, fail, hash, id, internal, now, one, rate, stmt } from './util';
 import { pages } from './pages';
-import { sharing } from './sharing';
+import { publicPage, sharing } from './sharing';
 import { databases } from './databases';
 import { assets } from './assets';
 import { utilities } from './utilities';
@@ -37,6 +37,10 @@ app.onError((error,c)=>{
 });
 app.get('/',c=>c.redirect(new URL('/',c.env.APP_ORIGIN).href,302));
 app.all('/api/auth/*',c=>auth(c.env).handler(c.req.raw));
+app.get('/api/v1/public/:token',async c=>{
+  await rate(c.env.DB,`public-page:${c.req.header('CF-Connecting-IP')??'unknown'}`,120,60);
+  return c.json({data:await publicPage(c.env,c.req.param('token'))});
+});
 app.get('/api/v1/invitations/lookup',async c=>{ // public: the email link is opened before sign-in. Accept stays authenticated.
   await rate(c.env.DB,`invitation-lookup:${c.req.header('CF-Connecting-IP')??'unknown'}`,60,60);
   const token=c.req.query('token')??'';if(token.length>200)fail(404,'NOT_FOUND','Invitation unavailable.');
@@ -96,6 +100,12 @@ app.use('/api/v1/*',async(c,next)=>{
   c.set('operationId',operationId);
   await next();
   if(c.res.ok) {
+    const issued=c.get('publicLinkToken');
+    if(issued!==undefined) {
+      const published=await c.res.clone().json() as {data?:{enabled?:boolean;url?:string|null}};
+      if(published.data) published.data.url=issued?`${c.env.APP_ORIGIN}/p/${issued}`:null;
+      c.res=Response.json(published,{status:c.res.status,headers:c.res.headers});
+    }
     const body=await c.res.clone().json() as {data?:{id?:string;page?:{id:string}}};
     const pathPage=c.req.path.match(/\/pages\/([^/]+)/)?.[1];
     const pageId=pathPage??body.data?.page?.id??(c.req.path==='/api/v1/pages'?body.data?.id:null);

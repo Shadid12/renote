@@ -32,7 +32,7 @@ export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTex
 export function FieldError({ id, children }: { id?: string; children?: ReactNode }) {
   if (!children) return null;
   return (
-    <p id={id} className="text-sm text-danger" role="alert">
+    <p id={id} className="rn-field-error text-sm text-danger" role="alert">
       {children}
     </p>
   );

@@ -1,6 +1,6 @@
 import { AlertDialog, Button, ErrorState, Skeleton } from "@renote/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { queryKeys } from "../../lib/api/query-client";
 import { fetchTrash, purgePage, restorePage } from "./api";
 
@@ -26,8 +26,12 @@ export function TrashPage() {
         <p className="mt-6 text-ink-muted">Trash is empty.</p>
       ) : null}
       <ul className="mt-6 space-y-3">
-        {query.data?.map((item) => (
-          <li key={item.id} className="rounded-xl border border-line p-4">
+        {query.data?.map((item, index) => (
+          <li
+            key={item.id}
+            className="trash-item stagger-item rounded-xl border border-line p-4"
+            style={{ "--i": index } as CSSProperties}
+          >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-medium">

@@ -26,8 +26,8 @@ export function Dialog({
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       {trigger ? <DialogPrimitive.Trigger asChild>{trigger}</DialogPrimitive.Trigger> : null}
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-ink/30" />
-        <DialogPrimitive.Content className="fixed top-1/2 left-1/2 z-50 w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-line bg-surface p-5 shadow-[var(--shadow-overlay)]">
+        <DialogPrimitive.Overlay className="rn-dialog-overlay fixed inset-0 z-40 bg-ink/30" />
+        <DialogPrimitive.Content className="rn-dialog-content fixed top-1/2 left-1/2 z-50 w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-line bg-surface p-5 shadow-[var(--shadow-overlay)]">
           <div className="mb-4 flex items-start justify-between gap-4">
             <div>
               <DialogPrimitive.Title className="font-serif text-xl">{title}</DialogPrimitive.Title>
@@ -37,7 +37,7 @@ export function Dialog({
                 </DialogPrimitive.Description>
               ) : null}
             </div>
-            <DialogPrimitive.Close className="rounded-md p-1 text-ink-muted hover:bg-surface-muted" aria-label="Close dialog">
+            <DialogPrimitive.Close className="rn-dialog-close rounded-md p-1 text-ink-muted hover:bg-surface-muted" aria-label="Close dialog">
               <X className="size-4" />
             </DialogPrimitive.Close>
           </div>
@@ -72,7 +72,7 @@ export function AlertDialog({
       <div className="flex justify-end gap-2">
         <button
           type="button"
-          className="h-10 rounded-[var(--radius-control)] border border-line px-3 text-sm"
+          className="rn-press h-10 rounded-[var(--radius-control)] border border-line px-3 text-sm hover:bg-surface-muted"
           onClick={() => onOpenChange(false)}
         >
           Cancel
@@ -80,7 +80,7 @@ export function AlertDialog({
         <button
           type="button"
           className={cn(
-            "h-10 rounded-[var(--radius-control)] px-3 text-sm",
+            "rn-press h-10 rounded-[var(--radius-control)] px-3 text-sm",
             destructive ? "bg-danger text-danger-ink" : "bg-accent text-accent-ink",
           )}
           disabled={pending}
@@ -104,7 +104,7 @@ export function DropdownMenuContent({
       <DropdownPrimitive.Content
         sideOffset={6}
         className={cn(
-          "z-50 min-w-48 rounded-lg border border-line bg-surface p-1 text-sm shadow-[var(--shadow-overlay)]",
+          "rn-menu z-50 min-w-48 rounded-lg border border-line bg-surface p-1 text-sm shadow-[var(--shadow-overlay)]",
           className,
         )}
         {...props}
@@ -119,7 +119,7 @@ export function DropdownMenuItem({
   return (
     <DropdownPrimitive.Item
       className={cn(
-        "flex cursor-pointer items-center rounded-md px-2 py-1.5 outline-none data-[disabled]:opacity-50 data-[highlighted]:bg-surface-muted",
+        "rn-menu-item flex cursor-pointer items-center rounded-md px-2 py-1.5 outline-none data-[disabled]:opacity-50 data-[highlighted]:bg-surface-muted",
         className,
       )}
       {...props}
@@ -139,7 +139,7 @@ export function PopoverContent({
       <PopoverPrimitive.Content
         sideOffset={6}
         className={cn(
-          "z-50 w-72 rounded-lg border border-line bg-surface p-3 text-sm shadow-[var(--shadow-overlay)]",
+          "rn-popover z-50 w-72 rounded-lg border border-line bg-surface p-3 text-sm shadow-[var(--shadow-overlay)]",
           className,
         )}
         {...props}
@@ -164,7 +164,7 @@ export function TabsTrigger({
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        "rounded-md px-3 py-1.5 text-sm data-[state=active]:bg-surface data-[state=active]:shadow-sm",
+        "rn-tab rounded-md px-3 py-1.5 text-sm data-[state=active]:bg-surface data-[state=active]:shadow-sm",
         className,
       )}
       {...props}
@@ -182,7 +182,10 @@ export function Tooltip({ label, children }: { label: string; children: ReactNod
     <TooltipPrimitive.Root>
       <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal>
-        <TooltipPrimitive.Content className="z-50 rounded-md bg-ink px-2 py-1 text-xs text-canvas">
+        <TooltipPrimitive.Content
+          sideOffset={4}
+          className="rn-tooltip z-50 rounded-md bg-ink px-2 py-1 text-xs text-canvas"
+        >
           {label}
         </TooltipPrimitive.Content>
       </TooltipPrimitive.Portal>
@@ -204,8 +207,8 @@ export function Drawer({
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-ink/30 md:hidden" />
-        <DialogPrimitive.Content className="fixed inset-y-0 left-0 z-50 flex w-[min(20rem,88vw)] flex-col border-r border-line bg-surface p-3 shadow-[var(--shadow-overlay)] md:hidden">
+        <DialogPrimitive.Overlay className="rn-dialog-overlay fixed inset-0 z-40 bg-ink/30 md:hidden" />
+        <DialogPrimitive.Content className="rn-drawer-content fixed inset-y-0 left-0 z-50 flex w-[min(20rem,88vw)] flex-col border-r border-line bg-surface p-3 shadow-[var(--shadow-overlay)] md:hidden">
           <div className="mb-2 flex items-center justify-between">
             <DialogPrimitive.Title className="text-sm font-medium">{title}</DialogPrimitive.Title>
             <DialogPrimitive.Close className="rounded-md p-1" aria-label="Close navigation">

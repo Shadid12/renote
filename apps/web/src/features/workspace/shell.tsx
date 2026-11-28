@@ -1,8 +1,8 @@
 import { Button, Drawer, ErrorState, Skeleton, useToast } from "@renote/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Clock3, FileText, Layers, Menu, Plus, Settings, Trash2, Users } from "lucide-react";
-import { useState } from "react";
-import { NavLink, Navigate, Outlet, useNavigate } from "react-router-dom";
+import { useState, type CSSProperties } from "react";
+import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { queryKeys } from "../../lib/api/query-client";
 import { useSession } from "../../lib/session";
 import { createPage, fetchFavorites, fetchRecent, fetchShared, fetchTree } from "./api";
@@ -13,6 +13,7 @@ export function WorkspaceShell() {
   const session = useSession();
   const [drawer, setDrawer] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const toast = useToast();
   const [creating, setCreating] = useState(false);
@@ -160,7 +161,9 @@ export function WorkspaceShell() {
         <Drawer open={drawer} onOpenChange={setDrawer} title="Navigation">
           {sidebar}
         </Drawer>
-        <Outlet />
+        <div className="workspace-route" key={location.pathname}>
+          <Outlet />
+        </div>
       </div>
     </div>
   );
@@ -178,8 +181,8 @@ function PageLinks({
   if (!pages.length) return <p className="sidebar-empty">{empty}</p>;
   return (
     <ul>
-      {pages.map((page) => (
-        <li key={page.id}>
+      {pages.map((page, index) => (
+        <li key={page.id} className="tree-node" style={{ "--i": index } as CSSProperties}>
           <NavLink to={`/app/pages/${page.id}`} className="sidebar-page-link" onClick={onNavigate}>
             <FileText size={15} />
             <span className="truncate">{page.title || "Untitled"}</span>

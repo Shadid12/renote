@@ -39,7 +39,7 @@ export function Badge({ children, tone = "neutral" }: { children: ReactNode; ton
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-md bg-surface-muted", className)} />;
+  return <div className={cn("rn-skeleton rounded-md bg-surface-muted", className)} />;
 }
 
 export function EmptyState({
@@ -52,7 +52,7 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-line bg-surface px-5 py-8">
+    <div className="rn-state-in flex flex-col items-start gap-3 rounded-xl border border-dashed border-line bg-surface px-5 py-8">
       <Inbox className="size-5 text-ink-muted" aria-hidden />
       <div>
         <h2 className="font-serif text-xl">{title}</h2>
@@ -73,7 +73,7 @@ export function ErrorState({
   onRetry?: () => void;
 }) {
   return (
-    <div className="flex flex-col items-start gap-3 rounded-xl border border-danger/30 bg-surface px-5 py-6" role="alert">
+    <div className="rn-state-in flex flex-col items-start gap-3 rounded-xl border border-danger/30 bg-surface px-5 py-6" role="alert">
       <AlertTriangle className="size-5 text-danger" aria-hidden />
       <div>
         <h2 className="font-medium">{title}</h2>
@@ -98,7 +98,7 @@ export function ConflictNotice({
   onUseLatest?: () => void;
 }) {
   return (
-    <div className="rounded-lg border border-warning/40 bg-surface px-3 py-2 text-sm" role="status">
+    <div className="rn-state-in rounded-lg border border-warning/40 bg-surface px-3 py-2 text-sm" role="status">
       <p>{message}</p>
       <div className="mt-2 flex gap-2">
         {onKeep ? (

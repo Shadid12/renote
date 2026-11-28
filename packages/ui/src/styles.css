@@ -125,6 +125,309 @@ a {
   box-shadow: inset 0 1px 3px #00000007;
 }
 
+/* Micro-interactions. Springy, short, and tactile — keys being pressed, paper being set down. */
+:root {
+  --rn-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --rn-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --rn-ease-in: cubic-bezier(0.55, 0, 1, 0.45);
+}
+
+@keyframes rn-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rn-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes rn-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(10px);
+  }
+}
+@keyframes rn-dialog-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97) translateY(4px);
+  }
+}
+@keyframes rn-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translate(var(--rn-pop-x, 0), var(--rn-pop-y, -4px));
+  }
+}
+@keyframes rn-pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes rn-drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes rn-drawer-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes rn-item-in {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+}
+@keyframes rn-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes rn-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+}
+@keyframes rn-toast-out {
+  to {
+    opacity: 0;
+    transform: translateX(24px) scale(0.98);
+  }
+}
+@keyframes rn-toast-timer {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+@keyframes rn-check-pop {
+  0% {
+    transform: scale(0.4) rotate(-12deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.18) rotate(4deg);
+    opacity: 1;
+  }
+}
+@keyframes rn-shake {
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
+@keyframes rn-shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+.rn-dialog-overlay {
+  backdrop-filter: blur(1.5px);
+}
+.rn-dialog-overlay[data-state="open"] {
+  animation: rn-fade-in 200ms var(--rn-ease-out);
+}
+.rn-dialog-overlay[data-state="closed"] {
+  animation: rn-fade-out 160ms var(--rn-ease-in) forwards;
+}
+.rn-dialog-content[data-state="open"] {
+  animation: rn-dialog-in 320ms var(--rn-ease-spring);
+}
+.rn-dialog-content[data-state="closed"] {
+  animation: rn-dialog-out 150ms var(--rn-ease-in) forwards;
+}
+.rn-dialog-content[data-state="open"] > :not(:first-child) {
+  animation: rn-rise-in 360ms var(--rn-ease-out) 70ms backwards;
+}
+.rn-dialog-close svg {
+  transition: transform 220ms var(--rn-ease-spring);
+}
+.rn-dialog-close:hover svg {
+  transform: rotate(90deg);
+}
+.rn-drawer-content[data-state="open"] {
+  animation: rn-drawer-in 300ms var(--rn-ease-out);
+}
+.rn-drawer-content[data-state="closed"] {
+  animation: rn-drawer-out 200ms var(--rn-ease-in) forwards;
+}
+
+.rn-menu,
+.rn-popover,
+.rn-tooltip {
+  transform-origin: var(
+    --radix-dropdown-menu-content-transform-origin,
+    var(--radix-popover-content-transform-origin, var(--radix-tooltip-content-transform-origin))
+  );
+}
+.rn-menu[data-side="top"],
+.rn-popover[data-side="top"],
+.rn-tooltip[data-side="top"] {
+  --rn-pop-y: 4px;
+}
+.rn-menu[data-side="left"],
+.rn-popover[data-side="left"],
+.rn-tooltip[data-side="left"] {
+  --rn-pop-x: 4px;
+  --rn-pop-y: 0;
+}
+.rn-menu[data-side="right"],
+.rn-popover[data-side="right"],
+.rn-tooltip[data-side="right"] {
+  --rn-pop-x: -4px;
+  --rn-pop-y: 0;
+}
+.rn-menu[data-state="open"],
+.rn-popover[data-state="open"] {
+  animation: rn-pop-in 220ms var(--rn-ease-spring);
+}
+.rn-menu[data-state="closed"],
+.rn-popover[data-state="closed"] {
+  animation: rn-pop-out 120ms var(--rn-ease-in) forwards;
+}
+.rn-tooltip[data-state="delayed-open"],
+.rn-tooltip[data-state="instant-open"] {
+  animation: rn-pop-in 160ms var(--rn-ease-out);
+}
+.rn-tooltip[data-state="closed"] {
+  animation: rn-fade-out 100ms var(--rn-ease-in) forwards;
+}
+.rn-menu[data-state="open"] .rn-menu-item {
+  animation: rn-item-in 240ms var(--rn-ease-out) backwards;
+}
+.rn-menu[data-state="open"] .rn-menu-item:nth-child(2) {
+  animation-delay: 25ms;
+}
+.rn-menu[data-state="open"] .rn-menu-item:nth-child(3) {
+  animation-delay: 50ms;
+}
+.rn-menu[data-state="open"] .rn-menu-item:nth-child(4) {
+  animation-delay: 75ms;
+}
+.rn-menu[data-state="open"] .rn-menu-item:nth-child(5) {
+  animation-delay: 100ms;
+}
+.rn-menu[data-state="open"] .rn-menu-item:nth-child(n + 6) {
+  animation-delay: 125ms;
+}
+.rn-menu-item {
+  transition:
+    background 120ms,
+    padding-left 160ms var(--rn-ease-out);
+}
+.rn-menu-item[data-highlighted] {
+  padding-left: 0.75rem;
+}
+
+.rn-tab {
+  transition:
+    background 180ms,
+    box-shadow 180ms,
+    color 180ms;
+}
+
+.rn-toast {
+  position: relative;
+  overflow: hidden;
+  animation: rn-toast-in 340ms var(--rn-ease-spring);
+}
+.rn-toast[data-leaving] {
+  animation: rn-toast-out 220ms var(--rn-ease-in) forwards;
+}
+.rn-toast::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--rn-accent);
+  opacity: 0.55;
+  transform-origin: left;
+  animation: rn-toast-timer var(--rn-toast-duration, 4s) linear forwards;
+}
+
+.rn-checkbox {
+  transition:
+    background 150ms,
+    border-color 150ms,
+    transform 150ms var(--rn-ease-spring);
+}
+.rn-checkbox:active {
+  transform: scale(0.88);
+}
+.rn-checkbox [data-state="checked"] svg {
+  animation: rn-check-pop 280ms var(--rn-ease-spring);
+}
+
+.rn-input {
+  transition:
+    border-color 150ms,
+    box-shadow 200ms var(--rn-ease-out);
+}
+.rn-input:focus {
+  border-color: var(--rn-accent);
+}
+.rn-input[aria-invalid="true"] {
+  border-color: var(--rn-danger);
+  animation: rn-shake 320ms var(--rn-ease-out);
+}
+.rn-field-error {
+  animation: rn-rise-in 220ms var(--rn-ease-out);
+}
+
+.rn-press {
+  transition:
+    background 150ms,
+    transform 150ms var(--rn-ease-spring),
+    box-shadow 150ms;
+}
+.rn-press:not(:disabled):active {
+  transform: translateY(1px) scale(0.98);
+}
+.rn-button {
+  transition-timing-function: var(--rn-ease-spring);
+}
+.rn-button svg {
+  transition: transform 220ms var(--rn-ease-spring);
+}
+.rn-button:hover svg.lucide-plus {
+  transform: rotate(90deg);
+}
+.rn-button:hover svg.lucide-arrow-right {
+  transform: translateX(3px);
+}
+
+.rn-skeleton {
+  background: linear-gradient(
+      100deg,
+      transparent 30%,
+      color-mix(in srgb, var(--rn-surface) 70%, transparent) 50%,
+      transparent 70%
+    )
+    var(--rn-surface-muted);
+  background-size: 200% 100%;
+  animation: rn-shimmer 1.4s linear infinite;
+}
+
+.rn-state-in {
+  animation: rn-rise-in 320ms var(--rn-ease-out);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
