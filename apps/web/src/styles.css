@@ -1285,6 +1285,7 @@
   fill: #e6c86c;
   animation: ws-star-pop 420ms var(--rn-ease-spring);
 }
+.tree-create,
 .tree-trash {
   opacity: 0;
   transform: translateX(4px);
@@ -1294,7 +1295,11 @@
     background 120ms,
     color 120ms;
 }
+.tree-row:hover .tree-create,
+.tree-row:focus-within .tree-create,
+.tree-create:focus-visible,
 .tree-row:hover .tree-trash,
+.tree-row:focus-within .tree-trash,
 .tree-trash:focus-visible {
   opacity: 1;
   transform: none;
@@ -1303,6 +1308,7 @@
   animation: ws-wiggle 300ms ease-in-out;
 }
 @media (hover: none) {
+  .tree-create,
   .tree-trash {
     opacity: 1;
     transform: none;

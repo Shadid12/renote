@@ -1,13 +1,21 @@
 import type { PageDetail, PageSummary } from "@renote/contracts";
 import { AlertDialog, useToast } from "@renote/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, FileText, Layers, Star, Trash2 } from "lucide-react";
-import { useState, type CSSProperties } from "react";
+import { ChevronRight, FileText, Layers, Plus, Star, Trash2 } from "lucide-react";
+import { useRef, useState, type CSSProperties } from "react";
 import { NavLink, useMatch, useNavigate } from "react-router-dom";
 import { queryKeys } from "../../lib/api/query-client";
-import { fetchTree, trashPage } from "./api";
+import { createPage, fetchTree, trashPage } from "./api";
 
 const expandedKey = "renote.expanded";
+
+function saveExpanded(ids: string[]) {
+  try {
+    localStorage.setItem(expandedKey, JSON.stringify(ids));
+  } catch {
+    // Sidebar interactions still work when browser storage is unavailable.
+  }
+}
 
 function readExpanded(): string[] {
   try {
@@ -25,6 +33,39 @@ export function PageTree({ onNavigate }: { onNavigate?: () => void }) {
   const navigate = useNavigate();
   const activePage = useMatch("/app/pages/:pageId");
   const toast = useToast();
+  const createKeys = useRef(new Map<string, string>());
+  const creating = useRef(false);
+  const createChild = useMutation({
+    mutationFn: (parent: PageSummary) => {
+      const key = createKeys.current.get(parent.id) ?? crypto.randomUUID();
+      createKeys.current.set(parent.id, key);
+      return createPage({ parentId: parent.id, kind: "note", title: "Untitled" }, key);
+    },
+    onSuccess: async (created, parent) => {
+      createKeys.current.delete(parent.id);
+      setExpanded((current) => {
+        const next = current.includes(parent.id) ? current : [...current, parent.id];
+        saveExpanded(next);
+        return next;
+      });
+      queryClient.setQueryData(queryKeys.page(created.id), created);
+      navigate(`/app/pages/${created.id}`);
+      onNavigate?.();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["tree"] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.page(parent.id) }),
+      ]);
+    },
+    onError: () => toast.push("The child note could not be created. Please try again."),
+    onSettled: () => {
+      creating.current = false;
+    },
+  });
+  function addChild(parent: PageSummary) {
+    if (creating.current || !parent.capabilities.canCreateChild || parent.kind !== "note") return;
+    creating.current = true;
+    createChild.mutate(parent);
+  }
   const trash = useMutation({
     mutationFn: (page: PageSummary) => trashPage(page.id),
     onSuccess: async (_, page) => {
@@ -50,7 +91,7 @@ export function PageTree({ onNavigate }: { onNavigate?: () => void }) {
   function toggle(id: string) {
     setExpanded((current) => {
       const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
-      localStorage.setItem(expandedKey, JSON.stringify(next));
+      saveExpanded(next);
       return next;
     });
   }
@@ -70,6 +111,8 @@ export function PageTree({ onNavigate }: { onNavigate?: () => void }) {
             depth={0}
             onNavigate={onNavigate}
             onTrash={setPageToTrash}
+            onCreateChild={addChild}
+            creatingChild={createChild.isPending}
           />
         ))}
       </ul>
@@ -99,6 +142,8 @@ function TreeNode({
   depth,
   onNavigate,
   onTrash,
+  onCreateChild,
+  creatingChild,
 }: {
   index: number;
   page: PageSummary;
@@ -107,6 +152,8 @@ function TreeNode({
   depth: number;
   onNavigate?: () => void;
   onTrash: (page: PageSummary) => void;
+  onCreateChild: (page: PageSummary) => void;
+  creatingChild: boolean;
 }) {
   const open = expanded.includes(page.id);
   const children = useQuery({
@@ -147,6 +194,18 @@ function TreeNode({
             <Star className="tree-favorite ml-auto size-3" aria-label="Favorite" />
           ) : null}
         </NavLink>
+        {page.kind === "note" && page.capabilities.canCreateChild ? (
+          <button
+            type="button"
+            className="tree-create shrink-0 rounded-md p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+            aria-label={`Create child note in ${page.title || "Untitled"}`}
+            title="New child note"
+            disabled={creatingChild}
+            onClick={() => onCreateChild(page)}
+          >
+            <Plus className="size-3.5" />
+          </button>
+        ) : null}
         {page.capabilities.canTrash ? (
           <button
             type="button"
@@ -171,6 +230,8 @@ function TreeNode({
               depth={depth + 1}
               onNavigate={onNavigate}
               onTrash={onTrash}
+              onCreateChild={onCreateChild}
+              creatingChild={creatingChild}
             />
           ))}
         </ul>
