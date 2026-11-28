@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@gsap/react": "2.1.2",
     "@renote/collaboration-client": "workspace:*",
     "@renote/contracts": "workspace:*",
     "@renote/ui": "workspace:*",
@@ -28,6 +29,7 @@
     "@tiptap/starter-kit": "^3.35.0",
     "better-auth": "1.4.7",
     "fflate": "0.8.2",
+    "gsap": "3.15.1",
     "lucide-react": "0.554.0",
     "react": "19.2.0",
     "react-dom": "19.2.0",

@@ -6,11 +6,13 @@ import {
   FileText,
   Layers,
   LockKeyhole,
-  Plus,
   Star,
 } from "lucide-react";
+import { useRef } from "react";
 import { Link } from "react-router-dom";
 import { Brand, Vent } from "../../components/brand";
+import { BauhausShapes, DisplayWave, RetroSun, RetroTicker } from "./retro-art";
+import { useLandingMotion } from "./use-landing-motion";
 
 export function NoteInstrument() {
   return (
@@ -20,7 +22,10 @@ export function NoteInstrument() {
         <Vent />
       </div>
       <div className="instrument-display">
-        <span className="status-led" /> A LITTLE SPACE TO THINK <span>001</span>
+        <span className="status-led" />{" "}
+        <span className="display-text">A LITTLE SPACE TO THINK</span>
+        <DisplayWave />
+        <span>001</span>
       </div>
       <div className="instrument-paper">
         <div className="paper-meta">
@@ -74,8 +79,10 @@ export function NoteInstrument() {
 }
 
 export function LandingPage() {
+  const root = useRef<HTMLDivElement>(null);
+  useLandingMotion(root);
   return (
-    <div className="landing">
+    <div className="landing" ref={root}>
       <header className="landing-nav">
         <Brand />
         <a className="landing-nav-link" href="#a-place-for-everything">
@@ -96,7 +103,8 @@ export function LandingPage() {
         <section className="landing-hero">
           <div className="hero-copy">
             <div className="eyebrow">
-              <span className="status-led" /> LESS NOISE. MORE ROOM.
+              <span className="status-led" />{" "}
+              <span className="eyebrow-text">LESS NOISE. MORE ROOM.</span>
             </div>
             <h1>
               A home for
@@ -123,6 +131,8 @@ export function LandingPage() {
             </a>
           </div>
           <div className="hero-object">
+            <RetroSun />
+            <BauhausShapes />
             <div className="object-caption">
               <span>ANALOG FEELING.</span>
               <span>DIGITAL POSSIBILITIES.</span>
@@ -134,6 +144,7 @@ export function LandingPage() {
             </div>
           </div>
         </section>
+        <RetroTicker />
         <section
           className="landing-features"
           id="a-place-for-everything"
@@ -146,28 +157,6 @@ export function LandingPage() {
               <br />
               More collected.
             </h2>
-          </div>
-          <div className="feature">
-            <span className="feature-number">01 / CAPTURE</span>
-            <FileText />
-            <h3>Start with a page.</h3>
-            <p>
-              Give your next idea a place to land. Keep your notes together, one page at a time.
-            </p>
-          </div>
-          <div className="feature">
-            <span className="feature-number">02 / COLLECT</span>
-            <Layers />
-            <h3>Find your own order.</h3>
-            <p>
-              Nest pages, save your favorites, and build a little corner that makes sense to you.
-            </p>
-          </div>
-          <div className="feature">
-            <span className="feature-number">03 / CONNECT</span>
-            <Plus />
-            <h3>Good ideas travel.</h3>
-            <p>A dedicated place for the pages shared with you. Keep the conversation close.</p>
           </div>
         </section>
       </main>
