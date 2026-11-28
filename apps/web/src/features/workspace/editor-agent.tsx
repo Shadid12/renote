@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { AgentResponse, AgentRequest as ApiAgentRequest } from "@renote/contracts";
@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { askAgent, fetchAgentBudget } from "./api";
 import { editorAgentActions, type EditorAgentAction } from "./editor-agent-actions";
+import { reviewState, updateReview } from "./editor-agent-review";
 import "./editor-agent.css";
 
 const MAX_DOCUMENT_CHARS = 12_000;
@@ -66,12 +67,16 @@ export function EditorAgent({ editor, pageId }: { editor: Editor; pageId: string
       return current.state.doc.textBetween(from, to, "\n").trim();
     },
   });
+  const reviewInvalid = useEditorState({ editor, selector: ({ editor: current }) => reviewState(current)?.invalid ?? false });
 
   useEffect(() => {
     if (open && !run) input.current?.focus();
   }, [open, run]);
 
-  useEffect(() => () => controller.current?.abort(), []);
+  useEffect(() => () => {
+    controller.current?.abort();
+    updateReview(editor, { type: "clear" });
+  }, [editor]);
 
   useEffect(() => {
     if (!open) return;
@@ -82,10 +87,10 @@ export function EditorAgent({ editor, pageId }: { editor: Editor; pageId: string
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [open]);
 
-  function close() {
+  const close = useCallback(() => {
     setOpen(false);
     requestAnimationFrame(() => trigger.current?.focus());
-  }
+  }, []);
 
   function chooseAction(next: EditorAgentAction) {
     setAction(next);
@@ -94,18 +99,20 @@ export function EditorAgent({ editor, pageId }: { editor: Editor; pageId: string
     input.current?.focus();
   }
 
-  function reset() {
+  const reset = useCallback(() => {
     controller.current?.abort();
+    updateReview(editor, { type: "clear" });
     setRun(null);
     setPrompt("");
     setAction(null);
     setShowActions(true);
-  }
+  }, [editor]);
 
   async function send(request: AgentRequest) {
     controller.current?.abort();
     const current = new AbortController();
     controller.current = current;
+    updateReview(editor, { type: "pending" });
     setRun({ status: "pending", request });
     try {
       const response = await askAgent(
@@ -153,11 +160,12 @@ export function EditorAgent({ editor, pageId }: { editor: Editor; pageId: string
       setRun({ status: "error", request, message: "This document is too long for one AI request. Select a text-only section of up to 8,000 characters and ask again." });
       return;
     }
+    updateReview(editor, { type: "start", from: empty ? 0 : from, to: empty ? editor.state.doc.content.size : to });
     void send(request);
     setShowActions(false);
   }
 
-  function apply() {
+  const apply = useCallback(() => {
     if (run?.status !== "done" || !run.response.content) return;
     const error = applyResult(editor, run.request, run.response);
     if (error) {
@@ -166,7 +174,17 @@ export function EditorAgent({ editor, pageId }: { editor: Editor; pageId: string
     }
     reset();
     close();
-  }
+  }, [editor, run, reset, close]);
+
+  useEffect(() => {
+    if (run?.status === "done" && run.response.mode === "replace" && run.response.content) {
+      updateReview(editor, { type: "proposal", proposal: {
+        text: previewText(run.response.content),
+        onAccept: apply,
+        onReject: () => { reset(); close(); },
+      } });
+    }
+  }, [editor, run, apply, reset, close]);
 
   return (
     <div className="editor-agent-dock">
@@ -239,8 +257,10 @@ export function EditorAgent({ editor, pageId }: { editor: Editor; pageId: string
                 onApply={apply}
                 onRetry={() => { if (!exhausted) void send(run.request); }}
                 exhausted={exhausted}
+                reviewInvalid={reviewInvalid}
                 onEdit={() => {
                   controller.current?.abort();
+                  updateReview(editor, { type: "clear" });
                   setRun(null);
                 }}
                 onDiscard={reset}
@@ -344,18 +364,23 @@ export function EditorAgent({ editor, pageId }: { editor: Editor; pageId: string
 
 /** Applies the agent's HTML, refusing when the target text changed while the agent was working. */
 function applyResult(editor: Editor, request: AgentRequest, response: AgentResponse): string | null {
+  if (!editor.isEditable) return "This document is now read-only. The suggestion has not been applied.";
   const content = response.content!;
   const { doc } = editor.state;
   if (response.mode === "replace" && request.selection) {
+    const review = reviewState(editor);
+    if (!review || review.invalid) return "The selected text changed while the agent was working. Reject this suggestion and select the latest text to ask again.";
+    const { from, to } = review;
     let containsNonText = false;
-    doc.nodesBetween(Math.min(request.from, doc.content.size), Math.min(request.to, doc.content.size), (node) => {
+    doc.nodesBetween(from, to, (node) => {
       if (["image", "audio", "file", "table", "codeBlock", "pageLink", "databaseView"].includes(node.type.name)) containsNonText = true;
     });
     if (containsNonText) return "Select text only. AI rewrites cannot replace media, tables, or code blocks.";
-    if (request.to > doc.content.size || doc.textBetween(request.from, request.to, "\n") !== request.selection) {
+    if (doc.textBetween(from, to, "\n") !== request.selection) {
       return "The selected text changed while the agent was working. Ask again to use the latest text.";
     }
-    editor.chain().focus().insertContentAt({ from: request.from, to: request.to }, content).run();
+    updateReview(editor, { type: "clear" });
+    editor.chain().focus().insertContentAt({ from, to }, content).run();
     return null;
   }
   if (response.mode === "replace") {
@@ -370,6 +395,7 @@ function applyResult(editor: Editor, request: AgentRequest, response: AgentRespo
       if (["image", "audio", "file", "table", "codeBlock", "pageLink", "databaseView"].includes(node.type.name)) hasNonText = true;
     });
     if (hasNonText) return "Select a text-only section to rewrite. Whole-document AI rewrites cannot replace media, tables, or code blocks.";
+    updateReview(editor, { type: "clear" });
     editor.chain().focus().setContent(content, { emitUpdate: true }).run();
     return null;
   }
@@ -434,6 +460,7 @@ function AgentRunView({
   onEdit,
   onDiscard,
   exhausted,
+  reviewInvalid,
 }: {
   run: AgentRun;
   onApply: () => void;
@@ -441,15 +468,14 @@ function AgentRunView({
   onEdit: () => void;
   onDiscard: () => void;
   exhausted: boolean;
+  reviewInvalid: boolean;
 }) {
   const { request } = run;
   const response = run.status === "done" ? run.response : null;
   const applyLabel =
     response?.mode === "insert"
       ? "Insert"
-      : request.selection
-        ? "Replace selection"
-        : "Replace document";
+      : "Accept";
   return (
     <div className="editor-agent-preview">
       <div className="editor-agent-request">
@@ -481,10 +507,11 @@ function AgentRunView({
         <div className="editor-agent-response" role="status">
           {response.reply ? <p className="editor-agent-reply">{response.reply}</p> : null}
           {response.content ? (
-            <div className="editor-agent-result" aria-label="Proposed content">
-              {previewText(response.content)}
-            </div>
+            response.mode === "replace" && !reviewInvalid ? (
+              <p className="editor-agent-review-hint">Review the struck-through original and highlighted rewrite in your document. Accept to keep the rewrite, or Reject to leave the original unchanged.</p>
+            ) : <div className="editor-agent-result" aria-label="Proposed content">{previewText(response.content)}</div>
           ) : null}
+          {response.mode === "replace" && reviewInvalid ? <p className="editor-agent-apply-error" role="alert">The target text changed or contains a non-text block. Reject this suggestion and select a text-only section to ask again.</p> : null}
           {run.status === "done" && run.applyError ? (
             <p className="editor-agent-apply-error" role="alert">
               {run.applyError}
@@ -494,7 +521,7 @@ function AgentRunView({
       ) : null}
       <div className="editor-agent-preview-actions">
         {response?.content ? (
-          <button type="button" className="editor-agent-apply" onClick={onApply}>
+          <button type="button" className="editor-agent-apply" onClick={onApply} disabled={response.mode === "replace" && reviewInvalid}>
             <Check size={14} /> {applyLabel}
           </button>
         ) : null}
@@ -507,7 +534,7 @@ function AgentRunView({
           <Pencil size={14} /> Edit prompt
         </button>
         <button type="button" onClick={onDiscard}>
-          {run.status === "pending" ? "Cancel" : "Discard"}
+          {run.status === "pending" ? "Cancel" : response?.mode === "replace" && response.content ? "Reject" : "Discard"}
         </button>
       </div>
     </div>

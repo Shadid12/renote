@@ -157,6 +157,38 @@ describe("DocumentEditor", () => {
     expect(askAgent).not.toHaveBeenCalled();
   });
 
+  it("only autosaves a reviewed rewrite after Accept, never its visual redline", async () => {
+    // jsdom has no layout implementation for the editor's focus/scroll behavior.
+    const originalRects = Range.prototype.getClientRects;
+    const originalRect = Range.prototype.getBoundingClientRect;
+    Object.defineProperty(Range.prototype, "getClientRects", { configurable: true, value: () => [] });
+    Object.defineProperty(Range.prototype, "getBoundingClientRect", { configurable: true, value: () => new DOMRect() });
+    vi.mocked(fetchDocument).mockResolvedValue({
+      document: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Original wording." }] }] },
+      generation: 1, sequence: 0,
+    });
+    vi.mocked(askAgent).mockResolvedValue({
+      reply: "Rewritten.", mode: "replace", content: "<p>Clearer wording.</p>",
+      budget: { limit: 100000, used: 1000, remaining: 99000, resetsAt: "2026-11-26T00:00:00.000Z" },
+    });
+    renderEditor();
+    await screen.findByRole("textbox", { name: "Document content" });
+    fireEvent.click(screen.getByRole("button", { name: "Ask questions or make changes…" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Proof Read/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Send agent request" }));
+    await screen.findByRole("button", { name: "Accept suggested rewrite" });
+    expect(saveDocument).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Accept suggested rewrite" }));
+    await waitFor(() => expect(saveDocument).toHaveBeenCalled(), { timeout: 2000 });
+    const saved = vi.mocked(saveDocument).mock.calls[0]![1].document;
+    expect(JSON.stringify(saved)).toContain("Clearer wording.");
+    expect(JSON.stringify(saved)).not.toContain("Original wording.");
+    expect(JSON.stringify(saved)).not.toContain("agent-review");
+    validateDocument(saved);
+    Object.defineProperty(Range.prototype, "getClientRects", { configurable: true, value: originalRects });
+    Object.defineProperty(Range.prototype, "getBoundingClientRect", { configurable: true, value: originalRect });
+  });
+
   it("keeps page title editing connected to the parent save handler", async () => {
     const { props } = renderEditor();
     const title = await screen.findByRole("textbox", { name: "Page title" });

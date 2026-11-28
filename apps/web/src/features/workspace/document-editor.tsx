@@ -38,6 +38,7 @@ import { useDocumentSave } from "./use-document-save";
 import { EditorInsertControls } from "./editor-insert-controls";
 import { AudioRecorder } from "./audio-recorder";
 import { EditorAgent } from "./editor-agent";
+import { AgentReview } from "./editor-agent-review";
 import { downloadDocumentZip } from "./document-export";
 import {
   DocumentPicture,
@@ -153,6 +154,7 @@ function LoadedDocumentEditor({
         TableLimits,
         DocumentPicture,
         DocumentAudio,
+        AgentReview,
       ],
       content: recovery.document,
       editable: editable && !collection,

@@ -344,6 +344,65 @@
   color: #b4505a;
   font-size: 11px;
 }
+.editor-agent-review-hint {
+  margin-top: 8px;
+  color: #786789;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.docx-prose .agent-review-deletion {
+  background: #fff0f0;
+  color: #b53e47;
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  border-radius: 2px;
+}
+.docx-prose .agent-review-suggestion {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: default;
+}
+.docx-prose .agent-review-insertion {
+  background: #e4f5e9;
+  color: #237443;
+  text-decoration: none;
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.docx-prose .agent-review-controls {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  margin: 4px 6px;
+  padding: 3px;
+  border: 1px solid #dce6df;
+  border-radius: 7px;
+  background: #fff;
+  box-shadow: 0 2px 6px #152c1d0d;
+  vertical-align: middle;
+  white-space: nowrap;
+  font: 500 12px/1.4 Arial, sans-serif;
+}
+.docx-prose .agent-review-controls button {
+  padding: 4px 9px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.docx-prose .agent-review-accept {
+  background: #e4f5e9;
+  color: #216c3d;
+}
+.docx-prose .agent-review-reject {
+  color: #7e4850;
+}
+.docx-prose .agent-review-controls button:hover {
+  filter: brightness(0.95);
+}
+.docx-prose .agent-review-controls button:focus-visible {
+  outline: 2px solid #8562b9;
+  outline-offset: 2px;
+}
 .editor-agent-spin {
   animation: editor-agent-spin 0.9s linear infinite;
 }
