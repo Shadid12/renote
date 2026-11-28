@@ -12,7 +12,7 @@ import {
   Skeleton,
 } from "@renote/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useEffect, useState, type CSSProperties } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { isApiError } from "../../lib/api/errors";
 import { queryKeys } from "../../lib/api/query-client";
@@ -20,6 +20,10 @@ import { useToast } from "@renote/ui";
 import { ArrowUpRight, FileText, Layers, MoreHorizontal } from "lucide-react";
 import { ShareButton } from "../sharing/share-dialog";
 import { DocumentEditor } from "./document-editor";
+import { RowProperties } from "../databases/row-properties";
+const DatabaseTable = lazy(() =>
+  import("../databases/database-table").then((module) => ({ default: module.DatabaseTable })),
+);
 import {
   createPage,
   duplicatePage,
@@ -136,70 +140,72 @@ function PageScreen({ page }: { page: PageDetail }) {
     <>
       <ShareButton page={page} />
       <DropdownMenu>
-      <DropdownMenuTrigger className="docx-toolbar-button" aria-label="Page" title="Page actions">
-        <MoreHorizontal size={19} />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent>
-        {page.capabilities.canCreateChild && page.kind === "note" ? (
-          <DropdownMenuItem
-            onSelect={() => {
-              void createPage(
-                { parentId: page.id, kind: "note", title: "Untitled" },
-                crypto.randomUUID(),
-              ).then(async (created) => {
-                await queryClient.invalidateQueries({ queryKey: queryKeys.tree(page.id) });
-                navigate(`/app/pages/${created.id}`);
-              });
-            }}
-          >
-            New child note
-          </DropdownMenuItem>
-        ) : null}
-        {page.capabilities.canMove ? (
-          <DropdownMenuItem
-            onSelect={() => {
-              const ordered = siblings.data ?? [];
-              const index = ordered.findIndex((item) => item.id === page.id);
-              const before = ordered[index - 1];
-              if (!before) return;
-              void movePreview(page.id, page.parentId)
-                .then((preview) =>
-                  movePage(page.id, {
-                    destinationParentId: page.parentId,
-                    beforePageId: before.id,
-                    previewToken: preview.previewToken,
-                  }),
+        <DropdownMenuTrigger className="docx-toolbar-button" aria-label="Page" title="Page actions">
+          <MoreHorizontal size={19} />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent>
+          {page.capabilities.canCreateChild && page.kind === "note" ? (
+            <DropdownMenuItem
+              onSelect={() => {
+                void createPage(
+                  { parentId: page.id, kind: "note", title: "Untitled" },
+                  crypto.randomUUID(),
+                ).then(async (created) => {
+                  await queryClient.invalidateQueries({ queryKey: queryKeys.tree(page.id) });
+                  navigate(`/app/pages/${created.id}`);
+                });
+              }}
+            >
+              New child note
+            </DropdownMenuItem>
+          ) : null}
+          {page.capabilities.canMove ? (
+            <DropdownMenuItem
+              onSelect={() => {
+                const ordered = siblings.data ?? [];
+                const index = ordered.findIndex((item) => item.id === page.id);
+                const before = ordered[index - 1];
+                if (!before) return;
+                void movePreview(page.id, page.parentId)
+                  .then((preview) =>
+                    movePage(page.id, {
+                      destinationParentId: page.parentId,
+                      beforePageId: before.id,
+                      previewToken: preview.previewToken,
+                    }),
+                  )
+                  .then(() =>
+                    queryClient.invalidateQueries({ queryKey: queryKeys.tree(page.parentId) }),
+                  );
+              }}
+            >
+              Move up
+            </DropdownMenuItem>
+          ) : null}
+          {page.capabilities.canFavorite ? (
+            <DropdownMenuItem
+              onSelect={() =>
+                void setFavorite(page.id, !page.favorite).then(() =>
+                  queryClient.invalidateQueries(),
                 )
-                .then(() =>
-                  queryClient.invalidateQueries({ queryKey: queryKeys.tree(page.parentId) }),
-                );
-            }}
-          >
-            Move up
-          </DropdownMenuItem>
-        ) : null}
-        {page.capabilities.canFavorite ? (
-          <DropdownMenuItem
-            onSelect={() =>
-              void setFavorite(page.id, !page.favorite).then(() => queryClient.invalidateQueries())
-            }
-          >
-            {page.favorite ? "Remove favorite" : "Favorite"}
-          </DropdownMenuItem>
-        ) : null}
-        {page.capabilities.canDuplicate && page.kind === "note" ? (
-          <DropdownMenuItem onSelect={() => duplicate.mutate()} disabled={duplicate.isPending}>
-            Duplicate note
-          </DropdownMenuItem>
-        ) : null}
-        {page.capabilities.canMove ? (
-          <DropdownMenuItem onSelect={() => setMoveOpen(true)}>Move</DropdownMenuItem>
-        ) : null}
-        {page.capabilities.canTrash ? (
-          <DropdownMenuItem onSelect={() => setTrashOpen(true)}>Move to trash</DropdownMenuItem>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+              }
+            >
+              {page.favorite ? "Remove favorite" : "Favorite"}
+            </DropdownMenuItem>
+          ) : null}
+          {page.capabilities.canDuplicate && page.kind === "note" ? (
+            <DropdownMenuItem onSelect={() => duplicate.mutate()} disabled={duplicate.isPending}>
+              Duplicate note
+            </DropdownMenuItem>
+          ) : null}
+          {page.capabilities.canMove ? (
+            <DropdownMenuItem onSelect={() => setMoveOpen(true)}>Move</DropdownMenuItem>
+          ) : null}
+          {page.capabilities.canTrash ? (
+            <DropdownMenuItem onSelect={() => setTrashOpen(true)}>Move to trash</DropdownMenuItem>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </>
   );
 
@@ -219,24 +225,50 @@ function PageScreen({ page }: { page: PageDetail }) {
           }}
         />
       ) : null}
-      <DocumentEditor
-        pageId={page.id}
-        title={title}
-        editable={page.capabilities.canEditContent}
-        onTitleChange={setTitle}
-        onTitleBlur={() => {
-          if (title !== page.title) saveTitle.mutate(title);
-        }}
-        titleStatus={
-          saveTitle.isPending
-            ? "Saving title…"
-            : title !== page.title
-              ? "Unsaved title"
-              : "Title saved"
-        }
-        actions={pageActions}
-        collection={page.kind === "database"}
-      />
+      {page.kind === "database" ? (
+        <div className="db-screen">
+          <div className="db-screen-header">
+            <input
+              className="docx-title"
+              aria-label="Page title"
+              value={title}
+              placeholder="Untitled database"
+              disabled={!page.capabilities.canEditContent}
+              onChange={(event) => setTitle(event.target.value)}
+              onBlur={() => {
+                if (title !== page.title) saveTitle.mutate(title);
+              }}
+            />
+            <div className="db-actions">{pageActions}</div>
+          </div>
+          <Suspense fallback={<p className="db-hint">Loading database…</p>}>
+            <DatabaseTable databaseId={page.id} />
+          </Suspense>
+        </div>
+      ) : (
+        <DocumentEditor
+          pageId={page.id}
+          title={title}
+          editable={page.capabilities.canEditContent}
+          onTitleChange={setTitle}
+          onTitleBlur={() => {
+            if (title !== page.title) saveTitle.mutate(title);
+          }}
+          titleStatus={
+            saveTitle.isPending
+              ? "Saving title…"
+              : title !== page.title
+                ? "Unsaved title"
+                : "Title saved"
+          }
+          actions={pageActions}
+          beforeContent={
+            page.kind === "database_row" && page.parentId ? (
+              <RowProperties databaseId={page.parentId} rowId={page.id} />
+            ) : undefined
+          }
+        />
+      )}
       {page.duplicateStatus === "incomplete" ? (
         <p className="mt-4 text-sm text-warning">
           Asset copying is incomplete. Retrying duplication will not create another copy.

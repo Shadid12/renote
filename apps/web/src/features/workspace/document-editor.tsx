@@ -36,6 +36,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { fetchDocument } from "./api";
 import { useDocumentSave } from "./use-document-save";
 import { EditorInsertControls } from "./editor-insert-controls";
+import { DocumentDatabaseView } from "../databases/linked-view";
 import { AudioRecorder } from "./audio-recorder";
 import { EditorAgent } from "./editor-agent";
 import { AgentReview } from "./editor-agent-review";
@@ -83,6 +84,7 @@ interface DocumentEditorProps {
   titleStatus: string;
   actions: ReactNode;
   collection?: boolean;
+  beforeContent?: ReactNode;
   /** A document already loaded for someone who is not signed in. */
   snapshot?: DocumentSnapshot;
 }
@@ -96,7 +98,8 @@ export function DocumentEditor(props: DocumentEditorProps) {
     refetchOnWindowFocus: false,
     gcTime: 0,
   });
-  if (props.snapshot) return <LoadedDocumentEditor key={props.pageId} {...props} initial={props.snapshot} />;
+  if (props.snapshot)
+    return <LoadedDocumentEditor key={props.pageId} {...props} initial={props.snapshot} />;
   if (!props.collection && query.isPending)
     return (
       <div className="p-6">
@@ -132,7 +135,9 @@ function LoadedDocumentEditor({
   titleStatus,
   actions,
   collection = false,
+  beforeContent,
   initial,
+  snapshot,
 }: DocumentEditorProps & { initial: DocumentSnapshot }) {
   const [baseSnapshot] = useState(initial);
   const [zoom, setZoom] = useState(100);
@@ -157,6 +162,7 @@ function LoadedDocumentEditor({
         TableLimits,
         DocumentPicture,
         DocumentAudio,
+        DocumentDatabaseView.configure({ readOnly: Boolean(snapshot) }),
         AgentReview,
       ],
       content: recovery.document,
@@ -275,6 +281,7 @@ function LoadedDocumentEditor({
               renote<span>{collection ? "COLLECTION" : "DOCUMENT"}</span>
             </span>
           </header>
+          {beforeContent}
           {collection ? (
             <p className="docx-collection-message">Rows and properties are coming soon.</p>
           ) : (

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { createPageSchema, updatePageSchema, movePreviewRequestSchema, moveRequestSchema, restoreRequestSchema } from '@renote/contracts';
 import type { AppContext } from './context';
 import type { Actor, Env, PageRow } from './env';
-import { access, capabilities, readable, requireEdit, requireOwner } from '../../../packages/permissions';
+import { access, capabilities, readable, requireEdit, requireOwner, type Role } from '../../../packages/permissions';
 import { provision } from '../../../packages/auth';
 import { ApiError, fail, id, internal, iso, now, one, rows, stmt } from './util';
 
@@ -11,7 +11,7 @@ export async function detail(env: Env, actor: Actor, pageId: string, trash = fal
   const { page: p, role, chain } = await access(env, actor, pageId, trash);
   const breadcrumbs = [];
   for (const ancestor of [...chain].reverse()) if (await readable(env, actor, ancestor.id)) breadcrumbs.push({ id: ancestor.id, title: ancestor.title, kind: ancestor.kind, icon: ancestor.icon });
-  return { id: p.id, workspaceId: p.workspace_id, parentId: p.parent_id, kind: p.kind, title: p.title, icon: p.icon, position: String(p.position), depth: chain.length, hasChildren: !!await one(env.DB, 'SELECT id FROM pages WHERE parent_id=? AND deleted_at IS NULL LIMIT 1', p.id), favorite: !!await one(env.DB, 'SELECT page_id FROM favorites WHERE user_id=? AND page_id=?', actor.id, p.id), lifecycle: p.deleted_at ? 'trashed' as const : 'active' as const, updatedAt: iso(p.updated_at), revision: p.revision, capabilities: capabilities(role, p.kind), breadcrumbs, fullWidth: !!p.full_width, schemaVersion: p.schema_version, documentGeneration: p.generation, createdAt: iso(p.created_at), creatorId: p.creator_id };
+  return { id: p.id, workspaceId: p.workspace_id, parentId: p.parent_id, kind: p.kind, title: p.title, icon: p.icon, position: String(p.position), depth: chain.length, hasChildren: !!await one(env.DB, "SELECT id FROM pages WHERE parent_id=? AND deleted_at IS NULL AND kind<>'database_row' LIMIT 1", p.id), favorite: !!await one(env.DB, 'SELECT page_id FROM favorites WHERE user_id=? AND page_id=?', actor.id, p.id), lifecycle: p.deleted_at ? 'trashed' as const : 'active' as const, updatedAt: iso(p.updated_at), revision: p.revision, capabilities: capabilities(role, p.kind), breadcrumbs, fullWidth: !!p.full_width, schemaVersion: p.schema_version, documentGeneration: p.generation, createdAt: iso(p.created_at), creatorId: p.creator_id };
 }
 
 export async function createPage(env: Env, actor: Actor, input: { parentId: string | null; kind: PageRow['kind']; title?: string; icon?: string | null }, pageId = id()) {
@@ -30,7 +30,7 @@ export async function createPage(env: Env, actor: Actor, input: { parentId: stri
   const t = now();
   const queries = [stmt(env.DB, 'INSERT OR IGNORE INTO pages(id,workspace_id,parent_id,kind,title,icon,position,creator_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)', pageId, workspaceId, input.parentId, input.kind, input.title ?? '', input.icon ?? null, t, actor.id, t, t), stmt(env.DB, 'INSERT OR IGNORE INTO projections(page_id,title) VALUES(?,?)', pageId, input.title ?? ''), stmt(env.DB, 'UPDATE workspaces SET revision=revision+1 WHERE id=?', workspaceId)];
   if (input.kind === 'database') {
-    for (const [type, name] of [['title','Name'],['created_time','Created time'],['updated_time','Last edited time']]) queries.push(stmt(env.DB, 'INSERT OR IGNORE INTO properties(id,database_id,name,type) VALUES(?,?,?,?)', `${pageId}_${type}`, pageId, name, type));
+    for (const [position, [type, name]] of [['title','Name'],['created_time','Created time'],['updated_time','Last edited time']].entries()) queries.push(stmt(env.DB, 'INSERT OR IGNORE INTO properties(id,database_id,name,type,position) VALUES(?,?,?,?,?)', `${pageId}_${type}`, pageId, name, type, position));
     queries.push(stmt(env.DB, "INSERT OR IGNORE INTO views(id,database_id,name,is_default) VALUES(?,?,'Table',1)", `${pageId}_default`, pageId));
   }
   await env.DB.batch(queries);
@@ -67,13 +67,13 @@ pages.get('/tree', async c => {
   const a = c.get('actor'), parent = c.req.query('parentId') || null;
   let ws: string;
   if (parent) ws = (await access(c.env, a, parent)).page.workspace_id; else ws = (await provision(c.env,a))!.id;
-  return c.json({ data: await list(c.env,a,'SELECT * FROM pages WHERE workspace_id=? AND parent_id IS ? AND deleted_at IS NULL ORDER BY position,id LIMIT 100',[ws,parent]) });
+  return c.json({ data: await list(c.env,a,"SELECT * FROM pages WHERE workspace_id=? AND parent_id IS ? AND deleted_at IS NULL AND kind<>'database_row' ORDER BY position,id LIMIT 100",[ws,parent]) });
 });
 pages.get('/workspaces/:workspaceId/tree', async c => {
   const a = c.get('actor'), parent = c.req.query('parentId') || null, ws = c.req.param('workspaceId');
   if (parent) { if ((await access(c.env,a,parent)).page.workspace_id !== ws) fail(404,'NOT_FOUND','Workspace unavailable.'); }
   else if (!await one(c.env.DB,'SELECT id FROM workspaces WHERE id=? AND owner_id=?',ws,a.id)) fail(404,'NOT_FOUND','Workspace unavailable.');
-  return c.json({ data: await list(c.env,a,'SELECT * FROM pages WHERE workspace_id=? AND parent_id IS ? AND deleted_at IS NULL ORDER BY position,id LIMIT 100',[ws,parent]) });
+  return c.json({ data: await list(c.env,a,"SELECT * FROM pages WHERE workspace_id=? AND parent_id IS ? AND deleted_at IS NULL AND kind<>'database_row' ORDER BY position,id LIMIT 100",[ws,parent]) });
 });
 for (const kind of ['favorites','recent','shared','trash'] as const) pages.get(`/${kind}`, async c => {
   const a = c.get('actor');
@@ -141,13 +141,24 @@ pages.post('/pages/:pageId/move',async c=>{
   await c.env.DB.batch([stmt(c.env.DB,'UPDATE pages SET parent_id=?,revision=revision+1,updated_at=? WHERE id=?',b.destinationParentId,now(),p),...siblings.map((x,i)=>stmt(c.env.DB,'UPDATE pages SET position=? WHERE id=?',i,x.id)),stmt(c.env.DB,'UPDATE workspaces SET revision=revision+1 WHERE id=?',f.page.workspace_id),stmt(c.env.DB,'DELETE FROM move_previews WHERE token=?',b.previewToken)]);
   return c.json({data:await detail(c.env,a,p)});
 });
+// Database editors manage rows; every other subtree deletion stays owner-only.
+const requireLifecycle=(f:{role:Role;page:PageRow})=>f.page.kind==='database_row'?requireEdit(f.role):requireOwner(f.role);
+/** A trashed row is reachable by anyone who can still edit its live database. */
+async function lifecycleAccess(env:Env,a:Actor,p:string,trash:boolean) {
+  const row=await one<PageRow>(env.DB,'SELECT * FROM pages WHERE id=?',p);
+  if(row?.kind==='database_row'&&row.parent_id) { const db=await access(env,a,row.parent_id); return { page:row, role:db.role }; }
+  return access(env,a,p,trash);
+}
 pages.post('/pages/:pageId/trash',async c=>{
-  const a=c.get('actor'),p=c.req.param('pageId'),f=await access(c.env,a,p); requireOwner(f.role);
+  const a=c.get('actor'),p=c.req.param('pageId'),f=await lifecycleAccess(c.env,a,p,false); requireLifecycle(f);
+  if(f.page.deleted_at) fail(404,'NOT_FOUND','Page unavailable.');
+  const before=await detail(c.env,a,p);
   const t=now(); await c.env.DB.batch([stmt(c.env.DB,'UPDATE pages SET deleted_at=?,deletion_batch=?,revision=revision+1 WHERE id=?',t,id(),p),stmt(c.env.DB,'UPDATE workspaces SET revision=revision+1 WHERE id=?',f.page.workspace_id)]);
-  return c.json({data:{...await detail(c.env,a,p,true),deletedAt:iso(t),purgeAt:iso(t+30*86400000),originalParentId:f.page.parent_id,originalParentLive:true,sharingResumes:true}});
+  return c.json({data:{...before,lifecycle:'trashed',revision:before.revision+1,deletedAt:iso(t),purgeAt:iso(t+30*86400000),originalParentId:f.page.parent_id,originalParentLive:true,sharingResumes:true}});
 });
 pages.post('/pages/:pageId/restore',async c=>{
-  const a=c.get('actor'),p=c.req.param('pageId'),b=restoreRequestSchema.parse(await c.req.json()),f=await access(c.env,a,p,true);requireOwner(f.role);
+  const a=c.get('actor'),p=c.req.param('pageId'),b=restoreRequestSchema.parse(await c.req.json()),f=await lifecycleAccess(c.env,a,p,true);requireLifecycle(f);
+  if(f.page.kind==='database_row'&&f.page.deleted_at&&f.page.deleted_at<now()-30*86400000) fail(404,'NOT_FOUND','Page unavailable.');
   let parent=b.parentId===undefined?f.page.parent_id:b.parentId;
   if(parent&&!await readable(c.env,a,parent)) parent=null;
   if(f.page.kind==='database_row') { if(parent!==f.page.parent_id||!parent) fail(422,'VALIDATION_ERROR','Restore the database first.'); } else await validateMove(c.env,a,f.page,parent);

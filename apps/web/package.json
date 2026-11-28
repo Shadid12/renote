@@ -15,6 +15,8 @@
     "@renote/contracts": "workspace:*",
     "@renote/ui": "workspace:*",
     "@tanstack/react-query": "5.90.11",
+    "@tanstack/react-table": "8.21.3",
+    "@tanstack/react-virtual": "3.13.12",
     "@tiptap/core": "^3.35.0",
     "@tiptap/extension-color": "^3.35.0",
     "@tiptap/extension-highlight": "^3.35.0",

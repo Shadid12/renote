@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { z } from 'zod';
 import type { AppContext } from './context';
 import type { Asset } from './assets';
 import { access,readable,requireOwner } from '../../../packages/permissions';
@@ -25,12 +26,18 @@ utilities.get('/pages/:pageId/export',async c=>{
   return new Response(format==='markdown'?String(snapshot.markdown):JSON.stringify({format:'renote',version:1,...snapshot},null,2),{headers:{'Content-Type':format==='markdown'?'text/markdown; charset=utf-8':'application/json','Content-Disposition':`attachment; filename="renote.${format==='markdown'?'md':'json'}"`,'Cache-Control':'private, no-store'}});
 });
 export function csvCell(value:unknown):string {let s=Array.isArray(value)?value.join(', '):String(value??'');if(/^[\s]*[=+\-@\t\r]/.test(s))s="'"+s;return `"${s.replaceAll('"','""')}"`;}
+const exportSchema=querySchema.extend({propertyIds:z.array(z.string()).max(50).optional()});
 utilities.post('/databases/:databaseId/export',async c=>{
-  const db=c.req.param('databaseId'),a=c.get('actor'),input=querySchema.parse(await c.req.json());await access(c.env,a,db);
-  const properties=await rows<Property>(c.env.DB,'SELECT * FROM properties WHERE database_id=? AND deleted_at IS NULL ORDER BY position,id',db);
+  const db=c.req.param('databaseId'),a=c.get('actor'),{propertyIds,...input}=exportSchema.parse(await c.req.json());const found=await access(c.env,a,db);
+  if(found.page.kind!=='database')fail(404,'NOT_FOUND','Database unavailable.');
+  const live=await rows<Property>(c.env.DB,'SELECT * FROM properties WHERE database_id=? AND deleted_at IS NULL ORDER BY position,id',db);
+  const properties=propertyIds?propertyIds.map(id=>live.find(p=>p.id===id)).filter((p):p is Property=>!!p):live;
+  const labels=new Map((await rows<{id:string;label:string}>(c.env.DB,'SELECT o.id,o.label FROM options o JOIN properties p ON p.id=o.property_id WHERE p.database_id=?',db)).map(o=>[o.id,o.label]));
+  const display=(p:Property,value:unknown)=>['select','status'].includes(p.type)&&typeof value==='string'?labels.get(value)??'':p.type==='multi_select'&&Array.isArray(value)?value.map(v=>labels.get(String(v))??'').filter(Boolean):value;
   const lines=[properties.map(p=>csvCell(p.name)).join(',')];let cursor:string|undefined;let count=0;
-  do {const result=await queryRows(c.env,a,db,{...input,limit:100,cursor});for(const r of result.data){if(++count>10000)fail(422,'LIMIT_EXCEEDED','CSV export exceeds 10,000 rows.');lines.push(properties.map(p=>csvCell(p.type==='title'?r.title:p.type==='created_time'?new Date(r.created_at).toISOString():p.type==='updated_time'?new Date(r.updated_at).toISOString():r.cells[p.id]?.value)).join(','));}cursor=result.meta.nextCursor??undefined;}while(cursor);
-  await access(c.env,a,db);return new Response(lines.join('\r\n'),{headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="database.csv"','Cache-Control':'private, no-store'}});
+  do {const result=await queryRows(c.env,a,db,{...input,limit:100,cursor});for(const r of result.data){if(++count>10000)fail(422,'LIMIT_EXCEEDED','CSV export exceeds 10,000 rows.');lines.push(properties.map(p=>csvCell(p.type==='title'?r.title:p.type==='created_time'?r.createdAt:p.type==='updated_time'?r.updatedAt:display(p,r.cells[p.id]?.value))).join(','));}cursor=result.meta.nextCursor??undefined;}while(cursor);
+  const filename=(found.page.title||'database').replace(/[^\w\- ]+/g,'').trim().slice(0,80)||'database';
+  await access(c.env,a,db);return new Response(lines.join('\r\n'),{headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="${filename}.csv"`,'Cache-Control':'private, no-store'}});
 });
 utilities.get('/operations/:operationId',async c=>{
   const o=await one<{id:string;actor_id:string;page_id:string|null;result_page_id:string|null;created_at:number}>(c.env.DB,'SELECT * FROM operations WHERE id=? AND actor_id=?',c.req.param('operationId'),c.get('actor').id);if(!o)fail(404,'NOT_FOUND','Operation unavailable.');if(o.page_id)await access(c.env,c.get('actor'),o.page_id,true);

@@ -10,7 +10,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@renote/ui";
-import { ImagePlus, Table2 } from "lucide-react";
+import { ImagePlus, Layers, Table2 } from "lucide-react";
+import { LinkedViewPicker } from "../databases/linked-view";
 import { PICTURE_TYPES, uploadPicture } from "./pictures";
 
 export function EditorInsertControls({
@@ -22,7 +23,7 @@ export function EditorInsertControls({
   editable: boolean;
   pageId: string;
 }) {
-  const [dialog, setDialog] = useState<"table" | "picture" | null>(null);
+  const [dialog, setDialog] = useState<"table" | "picture" | "database" | null>(null);
   const [rows, setRows] = useState(3);
   const [columns, setColumns] = useState(3);
   const [header, setHeader] = useState(true);
@@ -66,7 +67,7 @@ export function EditorInsertControls({
     if (!editable) upload.current?.abort();
   }, [editable]);
 
-  function openDialog(next: "table" | "picture") {
+  function openDialog(next: "table" | "picture" | "database") {
     if (!editor || !editable) return;
     selection.current = editor.state.selection.getBookmark();
     setFile(null);
@@ -145,6 +146,30 @@ export function EditorInsertControls({
 
   return (
     <>
+      <button
+        type="button"
+        className="docx-toolbar-button"
+        aria-label="Insert linked database"
+        title="Insert linked database"
+        disabled={!editable || !editor || state?.inTable}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => openDialog("database")}
+      >
+        <Layers size={17} />
+      </button>
+      <LinkedViewPicker
+        open={dialog === "database"}
+        onClose={closeDialog}
+        onSelect={(databaseId, viewId) => {
+          if (!editable || !restoreSelection()) return;
+          editor
+            ?.chain()
+            .focus()
+            .insertContent({ type: "databaseView", attrs: { databaseId, viewId } })
+            .run();
+          closeDialog();
+        }}
+      />
       <button
         type="button"
         className="docx-toolbar-button"

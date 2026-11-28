@@ -20,7 +20,7 @@ beforeAll(async()=>{
   options={modules:[{type:'ESModule',path:'dist/index.js'}],compatibilityDate:'2025-11-21',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],r2Buckets:['FILES','BACKUPS'],durableObjects:{CONTROL:{className:'Control',useSQLite:true},DOCUMENTS:{className:'Document',useSQLite:true}},bindings:{APP_ORIGIN:origin,ENVIRONMENT:'test',BETTER_AUTH_SECRET:'test-secret-at-least-32-characters-long',INTERNAL_SECRET:'internal-test-secret',ADMIN_SECRET:'admin-test-secret',PAYLOAD_KEY:Buffer.from(webcrypto.getRandomValues(new Uint8Array(32))).toString('base64'),RESEND_FROM:'Renote <onboarding@resend.dev>',RESEND_API_KEY:'test'}};
   mf=new Miniflare(options);
   db=await mf.getD1Database('DB') as unknown as D1Database;
-  for(const f of ['0001_initial.sql','0002_auth_rate_limit.sql','0003_agent_usage.sql','0004_public_links.sql']){const sql=await readFile(new URL(`../../../packages/db/migrations/${f}`,import.meta.url),'utf8');
+  for(const f of ['0001_initial.sql','0002_auth_rate_limit.sql','0003_agent_usage.sql','0004_public_links.sql','0005_database_indexes.sql']){const sql=await readFile(new URL(`../../../packages/db/migrations/${f}`,import.meta.url),'utf8');
     // SQL parser keeps trigger BEGIN...END statements intact.
     const statements=sql.match(/\s*CREATE TRIGGER[\s\S]*?END;|[^;]+;/g)??[];
     for(const s of statements)await db.prepare(s.trim()).run();
@@ -80,6 +80,156 @@ describe('real Workers/D1/R2/DO service integration',()=>{
     expect((await request(cell,'PATCH',{expectedRevision:1,value:'invalid'})).status).toBe(422);
     const result=await request(`/api/v1/databases/${databaseId}/query`,'POST',{filters:[{propertyId,operator:'eq',value:0}]});
     expect(result.status).toBe(200);const data=await result.json() as {data:unknown[]};expect(data.data).toHaveLength(1);
+  });
+  describe('structured databases',()=>{
+    type Row={id:string;title:string;cells:Record<string,{value:unknown;revision:number}>};
+    type Schema={properties:{id:string;type:string;name:string;revision:number;valueCount:number;deletedAt:string|null}[];options:{id:string;propertyId:string;label:string;deletedAt:string|null}[];views:{id:string;revision:number;isDefault:boolean;config:Record<string,unknown>}[]};
+    let db:string;const ids:Record<string,string>={};
+    const base=()=>`/api/v1/databases/${db}`;
+    const query=async(body:Record<string,unknown>,who='owner')=>{const r=await request(`${base()}/query`,'POST',body,who);const j=await r.json() as {data:Row[];meta:{nextCursor:string|null}};if(!r.ok)throw new Error(JSON.stringify(j));return j;};
+    const schema=async()=>await json(base()) as unknown as Schema;
+    const cell=(row:string,prop:string,value:unknown,expectedRevision=0,who='owner')=>request(`${base()}/rows/${row}/cells/${prop}`,'PATCH',{expectedRevision,value},who);
+    it('creates the default schema and view',async()=>{
+      db=(await json('/api/v1/pages','POST',{parentId:pageId,kind:'database',title:'Reading list'})).id as string;
+      const s=await schema();
+      expect(s.properties.map(p=>p.type)).toEqual(['title','created_time','updated_time']);
+      expect(s.views).toHaveLength(1);expect(s.views[0]!.isDefault).toBe(true);
+      ids.title=s.properties[0]!.id;
+      for(const [name,type] of [['Notes','text'],['Pages','number'],['Done','checkbox'],['Due','date'],['Status','status'],['Tags','multi_select'],['Link','url'],['Email','email']] as const)
+        ids[name]=(await json(`${base()}/properties`,'POST',{name,type})).id as string;
+      const after=await schema();
+      expect(after.options.filter(o=>o.propertyId===ids.Status).map(o=>o.label)).toEqual(['Not started','In progress','Done']);
+      ids.tagA=(await json(`${base()}/properties/${ids.Tags}/options`,'POST',{label:'Fiction',color:'blue'})).id as string;
+      ids.tagB=(await json(`${base()}/properties/${ids.Tags}/options`,'POST',{label:'History',color:'green'})).id as string;
+      expect((await request(`${base()}/properties/${ids.title}`,'DELETE',{expectedRevision:0})).status).toBe(422);
+      expect((await request(`${base()}/properties`,'POST',{name:'Sneaky',type:'title'})).status).toBe(422);
+    });
+    it('keeps rows out of the page tree and validates typed cells',async()=>{
+      for(const title of ['Charlie','alpha','Bravo'])ids[title]=(await json(`${base()}/rows`,'POST',{title})).id as string;
+      const tree=await json(`/api/v1/tree?parentId=${db}`) as unknown as unknown[];expect(tree).toHaveLength(0);
+      const parent=await json(`/api/v1/pages/${pageId}`);expect(parent.hasChildren).toBe(true);
+      const status=(await schema()).options.filter(o=>o.propertyId===ids.Status);
+      expect((await cell(ids.alpha!,ids.Pages!,0)).status).toBe(200);
+      expect((await cell(ids.Bravo!,ids.Pages!,12.5)).status).toBe(200);
+      const overflow=await mf.dispatchFetch(`http://localhost${base()}/rows/${ids.alpha}/cells/${ids.Pages}`,{method:'PATCH',headers:{Origin:origin,'Content-Type':'application/json',Cookie:cookies.owner!},body:'{"expectedRevision":1,"value":1e999}'});
+      expect(overflow.status).toBe(422);
+      expect((await cell(ids.alpha!,ids.Pages!,'12',1)).status).toBe(422);
+      expect((await cell(ids.alpha!,ids.Due!,'2026-02-30')).status).toBe(422);
+      expect((await cell(ids.alpha!,ids.Due!,'2026-03-01')).status).toBe(200);
+      expect((await cell(ids.Bravo!,ids.Due!,'2026-04-15')).status).toBe(200);
+      expect((await cell(ids.alpha!,ids.Done!,true)).status).toBe(200);
+      expect((await cell(ids.alpha!,ids.Status!,status[2]!.id)).status).toBe(200);
+      expect((await cell(ids.Bravo!,ids.Status!,status[0]!.id)).status).toBe(200);
+      expect((await cell(ids.alpha!,ids.Tags!,[ids.tagA,ids.tagB])).status).toBe(200);
+      expect((await cell(ids.Bravo!,ids.Tags!,[ids.tagA,ids.tagA])).status).toBe(422);
+      expect((await cell(ids.alpha!,ids.Link!,'javascript:alert(1)')).status).toBe(422);
+      expect((await cell(ids.alpha!,ids.Email!,'not-email')).status).toBe(422);
+      expect((await cell(ids.alpha!,ids.title!,'Renamed')).status).toBe(422);
+      const other=(await json('/api/v1/pages','POST',{parentId:pageId,kind:'database',title:'Other'})).id as string;
+      const foreign=(await json(`/api/v1/databases/${other}/properties`,'POST',{name:'Mine',type:'status'})).id as string;
+      const foreignOption=(await json(`/api/v1/databases/${other}`) as unknown as Schema).options.find(o=>o.propertyId===foreign)!.id;
+      expect((await cell(ids.Charlie!,ids.Status!,foreignOption)).status).toBe(422);
+      expect((await request(`/api/v1/databases/${other}/rows/${ids.Charlie}/cells/${foreign}`,'PATCH',{expectedRevision:0,value:foreignOption})).status).toBe(404);
+      const rows=(await query({})).data;const alpha=rows.find(r=>r.id===ids.alpha)!;
+      expect(alpha.cells[ids.Pages!]).toEqual({value:0,revision:1});
+      expect(rows.find(r=>r.id===ids.Charlie)!.cells[ids.Pages!]).toBeUndefined();
+    });
+    it('only conflicts on the same cell',async()=>{
+      expect((await cell(ids.Charlie!,ids.Notes!,'from A')).status).toBe(200);
+      expect((await cell(ids.Charlie!,ids.Pages!,7,0,'editor')).status).toBe(200);
+      const stale=await cell(ids.Charlie!,ids.Notes!,'from B',0,'editor');
+      expect(stale.status).toBe(409);
+      const body=await stale.json() as {error:{details:{latest:{value:unknown;revision:number};attempted:unknown}}};
+      expect(body.error.details.latest).toEqual({value:'from A',revision:1});expect(body.error.details.attempted).toBe('from B');
+      expect((await cell(ids.Charlie!,ids.Notes!,'from B',1,'editor')).status).toBe(200);
+      expect((await cell(ids.Charlie!,ids.Notes!,'viewer edit',2,'viewer')).status).toBe(403);
+    });
+    it('filters and sorts the whole dataset before paginating',async()=>{
+      const titles=async(body:Record<string,unknown>)=>(await query(body)).data.map(r=>r.title);
+      expect(await titles({})).toEqual(['Charlie','alpha','Bravo']);
+      expect(await titles({sorts:[{propertyId:ids.title,direction:'asc'}]})).toEqual(['alpha','Bravo','Charlie']);
+      expect(await titles({sorts:[{propertyId:ids.Pages,direction:'desc'}]})).toEqual(['Bravo','Charlie','alpha']);
+      expect(await titles({sorts:[{propertyId:ids.Due,direction:'desc'}]})).toEqual(['Bravo','alpha','Charlie']);
+      expect(await titles({filters:[{propertyId:ids.Pages,operator:'empty'}]})).toEqual([]);
+      expect(await titles({filters:[{propertyId:ids.Pages,operator:'eq',value:0}]})).toEqual(['alpha']);
+      expect(await titles({filters:[{propertyId:ids.Pages,operator:'gte',value:7}]})).toEqual(['Charlie','Bravo']);
+      expect(await titles({filters:[{propertyId:ids.Done,operator:'eq',value:false}]})).toEqual(['Charlie','Bravo']);
+      expect(await titles({filters:[{propertyId:ids.Due,operator:'before',value:'2026-04-01'}]})).toEqual(['alpha']);
+      expect(await titles({filters:[{propertyId:ids.Due,operator:'empty'}]})).toEqual(['Charlie']);
+      expect(await titles({filters:[{propertyId:ids.Tags,operator:'includes',value:ids.tagB}]})).toEqual(['alpha']);
+      expect(await titles({filters:[{propertyId:ids.title,operator:'contains',value:'AR'}]})).toEqual(['Charlie']);
+      expect(await titles({filters:[{propertyId:ids.Notes,operator:'ne',value:'from B'}]})).toEqual(['alpha','Bravo']);
+      expect((await request(`${base()}/query`,'POST',{filters:[{propertyId:ids.Pages,operator:'contains',value:'1'}]})).status).toBe(422);
+      expect((await request(`${base()}/query`,'POST',{sorts:[{propertyId:ids.Tags,direction:'asc'}]})).status).toBe(422);
+      const first=await query({limit:2,sorts:[{propertyId:ids.title,direction:'asc'}]});
+      expect(first.data.map(r=>r.title)).toEqual(['alpha','Bravo']);
+      const second=await query({limit:2,sorts:[{propertyId:ids.title,direction:'asc'}],cursor:first.meta.nextCursor});
+      expect(second.data.map(r=>r.title)).toEqual(['Charlie']);expect(second.meta.nextCursor).toBeNull();
+      expect((await request(`${base()}/query`,'POST',{limit:2,cursor:first.meta.nextCursor})).status).toBe(422);
+      expect((await request(`${base()}/query`,'POST',{},'outsider')).status).toBe(404);
+    });
+    it('reorders, trashes, and restores rows with database access',async()=>{
+      await json(`${base()}/rows/${ids.Bravo}/reorder`,'POST',{beforeRowId:ids.Charlie},'editor');
+      expect((await query({})).data.map(r=>r.title)).toEqual(['Bravo','Charlie','alpha']);
+      await json(`${base()}/rows/${ids.alpha}/reorder`,'POST',{beforeRowId:ids.Charlie});
+      expect((await query({})).data.map(r=>r.title)).toEqual(['Bravo','alpha','Charlie']);
+      expect((await request(`${base()}/rows/${ids.Bravo}/trash`,'POST',{},'viewer')).status).toBe(403);
+      await json(`${base()}/rows/${ids.Bravo}/trash`,'POST',{},'editor');
+      expect((await query({})).data.map(r=>r.title)).toEqual(['alpha','Charlie']);
+      expect((await request(`/api/v1/pages/${ids.Bravo}`)).status).toBe(404);
+      const deleted=await json(`${base()}/deleted-rows`,'GET',undefined,'editor') as unknown as {id:string}[];expect(deleted.map(r=>r.id)).toEqual([ids.Bravo]);
+      await json(`${base()}/rows/${ids.Bravo}/restore`,'POST',{},'editor');
+      expect((await query({})).data).toHaveLength(3);
+      await json(`/api/v1/pages/${ids.Bravo}/trash`,'POST',{},'editor');await json(`/api/v1/pages/${ids.Bravo}/restore`,'POST',{},'editor');
+      expect((await request(`/api/v1/pages/${ids.Bravo}`,'DELETE',undefined,'editor')).status).toBe(403);
+      const row=await json(`/api/v1/pages/${ids.Bravo}`,'GET',undefined,'viewer');expect(row.kind).toBe('database_row');
+      expect((row.capabilities as {canShare:boolean;canCreateChild:boolean}).canShare).toBe(false);
+      expect((await request('/api/v1/pages','POST',{parentId:ids.Bravo,kind:'note'})).status).toBe(422);
+    });
+    it('protects nonempty type changes and restores deleted properties with values',async()=>{
+      const s=await schema(),pages=s.properties.find(p=>p.id===ids.Pages)!;expect(pages.valueCount).toBe(3);
+      expect((await request(`${base()}/properties/${ids.Pages}`,'PATCH',{expectedRevision:pages.revision,type:'text'})).status).toBe(422);
+      const link=s.properties.find(p=>p.id===ids.Link)!;
+      const changed=await json(`${base()}/properties/${ids.Link}`,'PATCH',{expectedRevision:link.revision,type:'text',name:'Website'});
+      expect(changed).toMatchObject({type:'text',name:'Website',revision:link.revision+1});
+      expect((await request(`${base()}/properties/${ids.Link}`,'PATCH',{expectedRevision:link.revision,name:'Stale'})).status).toBe(409);
+      await json(`${base()}/properties/${ids.Pages}`,'DELETE',{expectedRevision:pages.revision});
+      expect((await schema()).properties.find(p=>p.id===ids.Pages)!.deletedAt).not.toBeNull();
+      expect((await query({})).data[0]!.cells[ids.Pages!]).toBeDefined();
+      expect((await request(`${base()}/query`,'POST',{sorts:[{propertyId:ids.Pages,direction:'asc'}]})).status).toBe(422);
+      expect((await cell(ids.alpha!,ids.Pages!,5,1)).status).toBe(404);
+      const restored=await json(`${base()}/properties/${ids.Pages}/restore`,'POST',{});expect(restored.deletedAt).toBeNull();expect(restored.valueCount).toBe(3);
+    });
+    it('keeps deleted option references and option ownership',async()=>{
+      const tags=(await schema()).properties.find(p=>p.id===ids.Tags)!;
+      await json(`${base()}/properties/${ids.Tags}/options/${ids.tagB}`,'DELETE',{expectedRevision:tags.revision});
+      const alpha=(await query({})).data.find(r=>r.id===ids.alpha)!;expect(alpha.cells[ids.Tags!]!.value).toEqual([ids.tagA,ids.tagB]);
+      expect((await schema()).options.find(o=>o.id===ids.tagB)!.deletedAt).not.toBeNull();
+      expect((await cell(ids.Bravo!,ids.Tags!,[ids.tagB])).status).toBe(422);
+      expect((await request(`${base()}/properties/${ids.Tags}/options/${ids.tagA}`,'PATCH',{expectedRevision:tags.revision,label:'Stale'})).status).toBe(409);
+    });
+    it('saves views with revisions and keeps one default',async()=>{
+      const s=await schema(),view=s.views[0]!;
+      const config={filters:[{propertyId:ids.Done,operator:'eq',value:false}],sorts:[{propertyId:ids.title,direction:'asc'}],columns:[{propertyId:ids.title,width:280},{propertyId:ids.Notes,hidden:true}]};
+      const saved=await json(`${base()}/views/${view.id}`,'PATCH',{expectedRevision:view.revision,config},'editor');expect(saved.config).toEqual(config);
+      expect((await request(`${base()}/views/${view.id}`,'PATCH',{expectedRevision:view.revision,name:'Stale'})).status).toBe(409);
+      expect((await request(`${base()}/views/${view.id}`,'PATCH',{expectedRevision:view.revision+1,name:'Viewer'},'viewer')).status).toBe(403);
+      expect((await request(`${base()}/views`,'POST',{name:'Bad',config:{sorts:[{propertyId:'missing',direction:'asc'}]}})).status).toBe(422);
+      const open=await json(`${base()}/views`,'POST',{name:'Open items',config});
+      expect((await request(`${base()}/views/${view.id}`,'DELETE',{expectedRevision:view.revision+1})).status).toBe(200);
+      const after=await schema();expect(after.views).toHaveLength(1);expect(after.views[0]).toMatchObject({id:open.id,isDefault:true});
+      expect((await request(`${base()}/views/${open.id}`,'DELETE',{expectedRevision:0})).status).toBe(422);
+    });
+    it('lists linkable databases only for readers',async()=>{
+      const mine=await json('/api/v1/databases?q=reading') as unknown as {id:string;views:unknown[]}[];expect(mine.map(d=>d.id)).toEqual([db]);expect(mine[0]!.views).toHaveLength(1);
+      expect((await json('/api/v1/databases','GET',undefined,'viewer') as unknown as {id:string}[]).some(d=>d.id===db)).toBe(true);
+      expect(await json('/api/v1/databases','GET',undefined,'outsider')).toEqual([]);
+    });
+    it('exports CSV with option labels and the requested columns',async()=>{
+      const csv=await request(`${base()}/export`,'POST',{sorts:[{propertyId:ids.title,direction:'asc'}],propertyIds:[ids.title,ids.Tags]});
+      expect(csv.headers.get('Content-Disposition')).toContain('Reading list.csv');
+      expect((await csv.text()).split('\r\n')).toEqual(['"Name","Tags"','"alpha","Fiction, History"','"Bravo",""','"Charlie",""']);
+    });
   });
   it('validates uploads and keeps files private',async()=>{
     const asset=await json(`/api/v1/pages/${pageId}/assets`,'POST',{filename:'test.html',mediaType:'text/html',size:5});

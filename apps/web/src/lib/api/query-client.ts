@@ -29,4 +29,10 @@ export const queryKeys = {
   publicLink: (pageId: string) => ["public-link", pageId] as const,
   invitations: (pageId: string) => ["invitations", pageId] as const,
   operation: (operationId: string) => ["operation", operationId] as const,
+  database: (databaseId: string) => ["database", databaseId] as const,
+  databaseRows: (databaseId: string, query?: unknown) =>
+    (query === undefined ? ["database-rows", databaseId] : ["database-rows", databaseId, query]) as readonly unknown[],
+  databaseRow: (databaseId: string, rowId: string) => ["database-row", databaseId, rowId] as const,
+  deletedRows: (databaseId: string) => ["deleted-rows", databaseId] as const,
+  databases: (q: string) => ["databases", q] as const,
 };

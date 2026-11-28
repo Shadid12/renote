@@ -1,0 +1,383 @@
+.db-screen {
+  padding: clamp(20px, 4vw, 56px);
+  min-width: 0;
+}
+.db-screen-header {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-bottom: 28px;
+}
+.db-screen-header .docx-title {
+  min-width: 0;
+  flex: 1;
+}
+.db-table {
+  min-width: 0;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--rn-ink);
+}
+.db-toolbar,
+.db-actions,
+.db-new-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.db-toolbar {
+  margin-bottom: 12px;
+}
+.db-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--rn-line);
+  border-radius: 5px;
+  padding: 7px 9px;
+  background: var(--rn-surface);
+  color: var(--rn-ink);
+  font: inherit;
+}
+.db-view-select {
+  width: auto;
+  min-width: 130px;
+  font-weight: 600;
+}
+.db-hint,
+.db-empty {
+  color: var(--rn-ink-muted);
+  font-size: 12px;
+}
+.db-hint {
+  margin: 10px 0;
+}
+.db-empty {
+  opacity: 0.65;
+}
+.db-view-controls {
+  margin: 12px 0;
+  border: 1px solid var(--rn-line);
+  border-radius: 7px;
+  padding: 10px 12px;
+}
+.db-view-controls > summary,
+.db-deleted > summary {
+  cursor: pointer;
+  color: var(--rn-ink-muted);
+}
+.db-view-controls > .db-settings {
+  padding-top: 16px;
+}
+.db-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: 65vh;
+  overflow: auto;
+}
+.db-settings h3,
+.db-settings legend {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+.db-settings label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.db-settings fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.db-rule,
+.db-option-setting,
+.db-column-setting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.db-rule > .db-input {
+  flex: 1;
+}
+.db-column-setting {
+  max-width: 600px;
+}
+.db-column-setting label {
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+}
+.db-column-setting > input {
+  width: 85px;
+}
+.db-grid-scroll {
+  max-height: 560px;
+  overflow: auto;
+  border: 1px solid var(--rn-line);
+  border-radius: 7px;
+}
+.db-grid-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--rn-surface);
+}
+.db-grid-row {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+}
+.db-grid-cell {
+  flex-shrink: 0;
+  border-right: 1px solid var(--rn-line);
+  border-bottom: 1px solid var(--rn-line);
+  min-width: 0;
+}
+.db-column-header {
+  width: 100%;
+  height: 44px;
+  text-align: left;
+  padding: 0 12px;
+  font-weight: 600;
+  color: var(--rn-ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.db-cell-content {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  position: relative;
+}
+.db-cell-button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 42px;
+  text-align: left;
+  padding: 8px 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.db-cell-button:hover,
+.db-column-header:not(:disabled):hover {
+  background: var(--rn-surface-muted);
+}
+.db-cell-button:focus-visible,
+.db-open-row:focus-visible {
+  outline: 2px solid var(--rn-accent);
+  outline-offset: -2px;
+}
+.db-cell-readonly {
+  display: block;
+  padding: 11px 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.db-open-row {
+  flex-shrink: 0;
+  padding: 0 9px;
+  color: var(--rn-ink-muted);
+}
+.db-edit {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+.db-edit > .db-input {
+  height: 42px;
+  border-radius: 0;
+  border-color: var(--rn-accent);
+}
+.db-cell-error {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 240px;
+  background: var(--rn-surface);
+  color: var(--rn-ink);
+  border: 1px solid var(--rn-line);
+  border-radius: 5px;
+  padding: 8px;
+  box-shadow: var(--shadow-overlay);
+  z-index: 5;
+}
+.db-cell-error button {
+  text-decoration: underline;
+}
+.db-checkbox {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+}
+.db-checkbox input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--rn-accent);
+}
+.db-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  height: 100%;
+}
+.db-row-actions > * {
+  padding: 6px;
+}
+.db-option {
+  flex-shrink: 0;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--tag-color, gray) 15%, var(--rn-surface));
+  color: var(--rn-ink);
+}
+.db-option[data-color="brown"] {
+  --tag-color: #a97551;
+}
+.db-option[data-color="orange"] {
+  --tag-color: #e79334;
+}
+.db-option[data-color="yellow"] {
+  --tag-color: #d1bc30;
+}
+.db-option[data-color="green"] {
+  --tag-color: #4c9e66;
+}
+.db-option[data-color="blue"] {
+  --tag-color: #4585ce;
+}
+.db-option[data-color="purple"] {
+  --tag-color: #9a6bd4;
+}
+.db-option[data-color="pink"] {
+  --tag-color: #d875aa;
+}
+.db-option[data-color="red"] {
+  --tag-color: #ce6464;
+}
+.db-option-picker > [role="group"] {
+  max-height: 240px;
+  overflow: auto;
+  margin: 8px 0;
+}
+.db-option-choice {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  padding: 6px;
+  border-radius: 4px;
+}
+.db-option-choice:hover {
+  background: var(--rn-surface-muted);
+}
+.db-option-setting > select {
+  width: 95px;
+}
+.db-new-row {
+  margin: 12px 0;
+}
+.db-new-row > input {
+  width: 260px;
+}
+.db-row-properties {
+  margin: 20px 0;
+  font-family: var(--font-sans);
+  font-size: 13px;
+}
+.db-row-properties > div {
+  display: flex;
+  min-height: 42px;
+  border-bottom: 1px solid var(--rn-line);
+}
+.db-row-properties dt {
+  width: 150px;
+  flex-shrink: 0;
+  padding: 11px 0;
+  color: var(--rn-ink-muted);
+}
+.db-row-properties dd {
+  flex: 1;
+  min-width: 0;
+}
+.db-row-panel {
+  max-height: 75vh;
+  overflow: auto;
+}
+.db-row-panel .docx-stage {
+  padding: 8px;
+}
+.db-row-panel .docx-page {
+  width: 100%;
+  min-height: 0;
+  padding: 16px;
+}
+.db-row-panel .docx-toolbar {
+  flex-wrap: wrap;
+}
+.db-deleted {
+  margin-top: 16px;
+}
+.db-deleted > div,
+.db-deleted-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+}
+.db-deleted-row small {
+  display: block;
+  color: var(--rn-ink-muted);
+}
+.db-conflict {
+  overflow-wrap: anywhere;
+}
+.db-conflict dt {
+  color: var(--rn-ink-muted);
+  font-size: 12px;
+  margin-top: 12px;
+}
+.db-linked-block {
+  margin: 20px 0;
+}
+.db-linked-title {
+  font-weight: 600;
+}
+.db-picker-results {
+  max-height: 350px;
+  overflow: auto;
+}
+.db-picker-results section {
+  padding: 8px 0;
+}
+@media (max-width: 640px) {
+  .db-screen-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .db-rule {
+    flex-wrap: wrap;
+  }
+  .db-rule > .db-input {
+    flex-basis: 35%;
+  }
+  .db-row-properties dt {
+    width: 110px;
+  }
+}
