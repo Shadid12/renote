@@ -19,7 +19,15 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (env.API && (url.pathname.startsWith('/api/') || url.pathname.startsWith('/collab/'))) {
-      return env.API.fetch(request);
+      const response = await env.API.fetch(request);
+      // Better Auth clears its own cookie. Also drop the provisional worker
+      // cookie so a refresh cannot restore the session this request just ended.
+      if (request.method === "POST" && url.pathname === "/api/auth/sign-out" && response.ok) {
+        const headers = new Headers(response.headers);
+        headers.append("Set-Cookie", clearCookie(request));
+        return new Response(response.body, { status: response.status, headers });
+      }
+      return response;
     }
     if (request.method === "GET" && url.pathname === "/api/health") return json({ data: { ok: true } });
     if (request.method === "POST" && url.pathname === "/api/v1/auth/signup") return signup(request, env);

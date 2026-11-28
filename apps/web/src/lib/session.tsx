@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from "react";
 import { apiRequest } from "./api/client";
 import { authClient } from "./api/auth";
-import { isApiError } from "./api/errors";
+import { ApiError, isApiError } from "./api/errors";
 import { queryKeys } from "./api/query-client";
 
 const AUTH_CHANNEL = "renote-auth";
@@ -31,7 +31,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     queryClient.removeQueries({
       predicate: (item) => item.queryKey[0] !== "me",
     });
-    queryClient.setQueryData(queryKeys.me(), null);
+    // null is not anonymous: the router treats a missing user as unverified and
+    // sends them back to /verify-email. Record an explicit signed-out error.
+    queryClient.setQueryData(queryKeys.me(), undefined);
+    const error = signedOutError();
+    queryClient.setQueryDefaults(queryKeys.me(), {
+      queryFn: () => Promise.reject(error),
+    });
+    queryClient
+      .getQueryCache()
+      .find({ queryKey: queryKeys.me() })
+      ?.setState({
+        data: undefined,
+        dataUpdatedAt: Date.now(),
+        error,
+        errorUpdatedAt: Date.now(),
+        status: "error",
+        fetchStatus: "idle",
+      });
   }, [queryClient]);
 
   useEffect(() => {
@@ -63,7 +80,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await query.refetch();
       },
       signOut: async (allDevices = false) => {
-        await (allDevices ? authClient.signOutAll() : authClient.signOut());
+        const result = await (allDevices ? authClient.signOutAll() : authClient.signOut());
+        if (!result.ok) {
+          throw new Error(result.message ?? "Could not sign out. Please try again.");
+        }
         clearPrivateData();
         const channel = new BroadcastChannel(AUTH_CHANNEL);
         channel.postMessage({ type: "session-ended" });
@@ -79,4 +99,13 @@ export function useSession() {
   const value = useContext(SessionContext);
   if (!value) throw new Error("useSession must be used within SessionProvider");
   return value;
+}
+
+function signedOutError() {
+  return new ApiError({
+    status: 401,
+    code: "UNAUTHENTICATED",
+    message: "Sign in to continue.",
+    requestId: "signed-out",
+  });
 }

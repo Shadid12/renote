@@ -72,13 +72,26 @@ export function SettingsPage() {
         ))}
       </fieldset>
       <div className="flex gap-2">
-        <Button type="button" onClick={() => void session.signOut().then(() => navigate("/login"))}>
+        <Button
+          type="button"
+          onClick={() =>
+            void session.signOut().then(
+              () => navigate("/login", { replace: true }),
+              () => setError("Could not sign out. Please try again."),
+            )
+          }
+        >
           Sign out
         </Button>
         <Button
           type="button"
           variant="danger"
-          onClick={() => void session.signOut(true).then(() => navigate("/login"))}
+          onClick={() =>
+            void session.signOut(true).then(
+              () => navigate("/login", { replace: true }),
+              () => setError("Could not sign out. Please try again."),
+            )
+          }
         >
           Sign out all devices
         </Button>
